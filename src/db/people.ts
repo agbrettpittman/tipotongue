@@ -1,0 +1,239 @@
+import { addDays, type ISODate, todayISO } from '@/lib/dates';
+import { emitDataChanged } from '@/lib/events';
+import type { LinkKind } from '@/lib/links';
+import { uuidv7 } from '@/lib/uuid';
+
+import { db, nowIso } from './client';
+import { syncRuleToContacts } from './reminders';
+import type {
+  FieldValueRow,
+  Interaction,
+  InteractionKind,
+  Link,
+  Person,
+  PersonDetail,
+  PersonListRow,
+  ReminderRule,
+  Tag,
+} from './types';
+
+export type PersonInput = Partial<
+  Pick<
+    Person,
+    | 'name'
+    | 'description'
+    | 'met_on'
+    | 'met_on_approx'
+    | 'met_place'
+    | 'met_lat'
+    | 'met_lng'
+    | 'notes'
+    | 'photo_source'
+    | 'photo_path'
+    | 'photo_refreshed_at'
+    | 'phone_contact_id'
+    | 'archived'
+  >
+>;
+
+const EDITABLE: (keyof PersonInput)[] = [
+  'name',
+  'description',
+  'met_on',
+  'met_on_approx',
+  'met_place',
+  'met_lat',
+  'met_lng',
+  'notes',
+  'photo_source',
+  'photo_path',
+  'photo_refreshed_at',
+  'phone_contact_id',
+  'archived',
+];
+
+const blankToNull = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? null : v);
+
+export async function createPerson(input: PersonInput, tagIds: string[] = []): Promise<string> {
+  const id = uuidv7();
+  const now = nowIso();
+  const keys = EDITABLE.filter((k) => input[k] !== undefined);
+  const cols = ['id', 'created_at', 'updated_at', ...keys];
+  const values = [id, now, now, ...keys.map((k) => blankToNull(input[k]) as string | number | null)];
+  await db().withTransactionAsync(async () => {
+    await db().runAsync(
+      `INSERT INTO person (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+      values,
+    );
+    for (const tagId of tagIds) {
+      await db().runAsync('INSERT OR IGNORE INTO person_tag (person_id, tag_id) VALUES (?, ?)', id, tagId);
+    }
+  });
+  emitDataChanged();
+  return id;
+}
+
+export async function updatePerson(id: string, patch: PersonInput): Promise<void> {
+  const keys = EDITABLE.filter((k) => patch[k] !== undefined);
+  if (keys.length === 0) return;
+  await db().runAsync(
+    `UPDATE person SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`,
+    [...keys.map((k) => blankToNull(patch[k]) as string | number | null), nowIso(), id],
+  );
+  emitDataChanged();
+}
+
+export async function deletePerson(id: string): Promise<void> {
+  await db().runAsync('DELETE FROM person WHERE id = ?', id);
+  emitDataChanged();
+}
+
+export async function getPerson(id: string): Promise<Person | null> {
+  return db().getFirstAsync<Person>('SELECT * FROM person WHERE id = ?', id);
+}
+
+export async function getPersonDetail(id: string): Promise<PersonDetail | null> {
+  const person = await getPerson(id);
+  if (!person) return null;
+  const [tags, fields, links, interactions, rule] = await Promise.all([
+    db().getAllAsync<Tag>(
+      'SELECT t.* FROM tag t JOIN person_tag pt ON pt.tag_id = t.id WHERE pt.person_id = ? ORDER BY t.name COLLATE NOCASE',
+      id,
+    ),
+    db().getAllAsync<FieldValueRow>(
+      `SELECT f.*, v.field_id, v.value FROM field_value v JOIN field_def f ON f.id = v.field_id
+       WHERE v.person_id = ? ORDER BY f.sort_order, f.name COLLATE NOCASE`,
+      id,
+    ),
+    db().getAllAsync<Link>('SELECT * FROM link WHERE person_id = ? ORDER BY rowid', id),
+    db().getAllAsync<Interaction>(
+      'SELECT * FROM interaction WHERE person_id = ? ORDER BY on_date DESC, id DESC',
+      id,
+    ),
+    db().getFirstAsync<ReminderRule>('SELECT * FROM reminder_rule WHERE person_id = ?', id),
+  ]);
+  return { person, tags, fields, links, interactions, rule };
+}
+
+export type ListSort = 'added' | 'contacted' | 'met' | 'name';
+
+export type ListQuery = {
+  search?: string;
+  tagId?: string | null;
+  hasReminder?: boolean;
+  metRecently?: boolean;
+  noName?: boolean;
+  archived?: boolean;
+  sort?: ListSort;
+};
+
+const ORDER: Record<ListSort, string> = {
+  added: 'p.created_at DESC',
+  contacted: 'last_contact IS NULL, last_contact DESC, p.created_at DESC',
+  met: 'p.met_on IS NULL, p.met_on DESC, p.created_at DESC',
+  name: "COALESCE(NULLIF(p.name, ''), p.description, '') COLLATE NOCASE, p.created_at DESC",
+};
+
+export async function listPeople(q: ListQuery = {}): Promise<PersonListRow[]> {
+  const where: string[] = [q.archived ? 'p.archived = 1' : 'p.archived = 0'];
+  const params: (string | number)[] = [];
+
+  const search = q.search?.trim();
+  if (search) {
+    const like = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    where.push(`(
+      p.name LIKE ?1 ESCAPE '\\' OR p.description LIKE ?1 ESCAPE '\\' OR p.met_place LIKE ?1 ESCAPE '\\'
+      OR p.notes LIKE ?1 ESCAPE '\\'
+      OR EXISTS (SELECT 1 FROM field_value v WHERE v.person_id = p.id AND v.value LIKE ?1 ESCAPE '\\')
+      OR EXISTS (SELECT 1 FROM link l WHERE l.person_id = p.id AND (l.value LIKE ?1 ESCAPE '\\' OR l.label LIKE ?1 ESCAPE '\\'))
+      OR EXISTS (SELECT 1 FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id AND t.name LIKE ?1 ESCAPE '\\')
+      OR EXISTS (SELECT 1 FROM interaction i WHERE i.person_id = p.id AND i.note LIKE ?1 ESCAPE '\\')
+    )`);
+    params.push(like);
+  }
+  const n = () => `?${params.length + 1}`;
+  if (q.tagId) {
+    where.push(`EXISTS (SELECT 1 FROM person_tag pt WHERE pt.person_id = p.id AND pt.tag_id = ${n()})`);
+    params.push(q.tagId);
+  }
+  if (q.hasReminder) where.push('r.active = 1');
+  if (q.metRecently) {
+    where.push(`p.met_on >= ${n()}`);
+    params.push(addDays(todayISO(), -30));
+  }
+  if (q.noName) where.push("(p.name IS NULL OR TRIM(p.name) = '')");
+
+  return db().getAllAsync<PersonListRow>(
+    `SELECT p.*,
+       (SELECT t.name FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id ORDER BY t.name LIMIT 1) AS first_tag,
+       (SELECT MAX(i.on_date) FROM interaction i WHERE i.person_id = p.id AND i.counts_as_contact = 1) AS last_contact,
+       r.next_due, r.snoozed_until, r.active AS rule_active
+     FROM person p LEFT JOIN reminder_rule r ON r.person_id = p.id
+     WHERE ${where.join(' AND ')}
+     ORDER BY ${ORDER[q.sort ?? 'added']}`,
+    params,
+  );
+}
+
+// Links
+
+export async function addLink(personId: string, kind: LinkKind, value: string, label?: string | null): Promise<void> {
+  await db().runAsync(
+    'INSERT INTO link (id, person_id, kind, value, label) VALUES (?, ?, ?, ?, ?)',
+    uuidv7(),
+    personId,
+    kind,
+    value.trim(),
+    label?.trim() || null,
+  );
+  emitDataChanged();
+}
+
+export async function updateLink(id: string, kind: LinkKind, value: string, label?: string | null): Promise<void> {
+  await db().runAsync(
+    'UPDATE link SET kind = ?, value = ?, label = ? WHERE id = ?',
+    kind,
+    value.trim(),
+    label?.trim() || null,
+    id,
+  );
+  emitDataChanged();
+}
+
+export async function deleteLink(id: string): Promise<void> {
+  await db().runAsync('DELETE FROM link WHERE id = ?', id);
+  emitDataChanged();
+}
+
+// Interactions
+
+export type InteractionInput = {
+  on_date: ISODate;
+  kind: InteractionKind;
+  note?: string | null;
+  counts_as_contact?: boolean;
+};
+
+export async function addInteraction(personId: string, input: InteractionInput): Promise<void> {
+  await db().runAsync(
+    'INSERT INTO interaction (id, person_id, on_date, kind, note, counts_as_contact) VALUES (?, ?, ?, ?, ?, ?)',
+    uuidv7(),
+    personId,
+    input.on_date,
+    input.kind,
+    input.note?.trim() || null,
+    input.counts_as_contact === false ? 0 : 1,
+  );
+  await syncRuleToContacts(personId);
+  emitDataChanged();
+}
+
+export async function deleteInteraction(interaction: Interaction): Promise<void> {
+  await db().runAsync('DELETE FROM interaction WHERE id = ?', interaction.id);
+  await syncRuleToContacts(interaction.person_id);
+  emitDataChanged();
+}
+
+export function logContactToday(personId: string, kind: InteractionKind = 'other'): Promise<void> {
+  return addInteraction(personId, { on_date: todayISO(), kind, counts_as_contact: true });
+}

@@ -1,0 +1,466 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
+
+import { listFieldDefs } from '@/db/fields';
+import { deleteInteraction, deletePerson, getPersonDetail, updatePerson } from '@/db/people';
+import { snoozeRule } from '@/db/reminders';
+import { listTags } from '@/db/tags';
+import type { FieldDef, Interaction, Link } from '@/db/types';
+import {
+  createPhoneContact,
+  getContactInfo,
+  type LinkedContactInfo,
+  openInContacts,
+  pickAndLinkContact,
+  refreshContactPhotoIfStale,
+  unlinkContact,
+  applyContactPhoto,
+} from '@/lib/contacts';
+import { addDays, formatDate, formatShort, todayISO } from '@/lib/dates';
+import { displayTitle } from '@/lib/display';
+import { LINK_LABELS, linkUrl } from '@/lib/links';
+import { deletePhoto, pickPhoto, storePhoto } from '@/lib/photos';
+import { describeRule, dueBucket, effectiveDue } from '@/lib/reminders';
+import { FieldEditor } from '@/person/FieldEditor';
+import { FieldPickerSheet } from '@/person/FieldPickerSheet';
+import { LinkSheet, LogContactSheet, ReminderSheet, TagSheet } from '@/person/Sheets';
+import { Avatar, Button, Card, Chip, ChipRow, Input, Row, Section, T } from '@/ui/components';
+import { pickDate } from '@/ui/pickers';
+import { useTheme } from '@/ui/theme';
+import { useData } from '@/ui/useData';
+
+type SheetName = 'log' | 'reminder' | 'link' | 'tags' | 'field' | null;
+
+function InlineText({
+  value,
+  placeholder,
+  onSave,
+  big,
+  multiline,
+}: {
+  value: string | null;
+  placeholder: string;
+  onSave: (v: string) => void;
+  big?: boolean;
+  multiline?: boolean;
+}) {
+  const [text, setText] = useState(value ?? '');
+  return (
+    <Input
+      value={text}
+      onChangeText={setText}
+      onBlur={() => text !== (value ?? '') && onSave(text)}
+      placeholder={placeholder}
+      multiline={multiline}
+      style={[
+        big ? { fontSize: 20, fontWeight: '700' } : {},
+        multiline ? { minHeight: 90 } : {},
+      ]}
+    />
+  );
+}
+
+export default function PersonScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const c = useTheme();
+  const today = todayISO();
+  const [sheet, setSheet] = useState<SheetName>(null);
+  const [editingLink, setEditingLink] = useState<Link | null>(null);
+  const [pendingFields, setPendingFields] = useState<string[]>([]);
+  const [focusField, setFocusField] = useState<string | null>(null);
+  const [contactLookup, setContactLookup] = useState<{ id: string; info: LinkedContactInfo | null } | null>(null);
+
+  const { data: detail } = useData(() => getPersonDetail(id), [id]);
+  const { data: defs } = useData(() => listFieldDefs(true), []);
+  const { data: allTags } = useData(listTags, []);
+
+  const person = detail?.person;
+
+  useEffect(() => {
+    if (!person) return;
+    refreshContactPhotoIfStale(person).catch(() => {});
+    // Only on open, not on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [person?.id]);
+
+  const contactId = person?.phone_contact_id ?? null;
+  useEffect(() => {
+    if (!contactId) return;
+    getContactInfo(contactId).then((info) => setContactLookup({ id: contactId, info }));
+  }, [contactId]);
+  // null while loading or unlinked; 'missing' when the linked contact can't be read.
+  const contact: LinkedContactInfo | null | 'missing' =
+    contactId && contactLookup?.id === contactId ? (contactLookup.info ?? 'missing') : null;
+
+  const filledIds = useMemo(() => new Set(detail?.fields.map((f) => f.field_id) ?? []), [detail]);
+  const shownFields = useMemo(() => {
+    if (!detail || !defs) return [];
+    const values = new Map(detail.fields.map((f) => [f.field_id, f.value]));
+    const ids = new Set([...values.keys(), ...pendingFields]);
+    return defs.filter((d) => ids.has(d.id)).map((def) => ({ def, value: values.get(def.id) ?? null }));
+  }, [detail, defs, pendingFields]);
+
+  const sections = useMemo(() => {
+    const groups = new Map<string, typeof shownFields>();
+    for (const f of shownFields) {
+      const key = f.def.section ?? 'Details';
+      groups.set(key, [...(groups.get(key) ?? []), f]);
+    }
+    return [...groups.entries()];
+  }, [shownFields]);
+
+  const suggestions = useMemo(
+    () => defs?.filter((d) => d.suggested && !d.archived && !filledIds.has(d.id) && !pendingFields.includes(d.id)) ?? [],
+    [defs, filledIds, pendingFields],
+  );
+
+  if (!detail || !person || !defs) {
+    return <Stack.Screen options={{ title: '' }} />;
+  }
+
+  const { tags, links, interactions, rule } = detail;
+  const { title } = displayTitle({ ...person, first_tag: tags[0]?.name }, today);
+  const save = (patch: Parameters<typeof updatePerson>[1]) => updatePerson(person.id, patch);
+
+  const showField = (def: FieldDef) => {
+    setPendingFields((p) => (p.includes(def.id) ? p : [...p, def.id]));
+    setFocusField(def.id);
+  };
+  const hideField = (fieldId: string) => setPendingFields((p) => p.filter((x) => x !== fieldId));
+
+  const phones = [
+    ...links.filter((l) => l.kind === 'phone').map((l) => l.value),
+    ...(contact && contact !== 'missing' ? contact.phones.map((p) => p.number) : []),
+  ];
+
+  const changePhoto = () => {
+    const options: { text: string; onPress?: () => void; style?: 'cancel' | 'destructive' }[] = [
+      {
+        text: 'Take photo',
+        onPress: async () => {
+          const uri = await pickPhoto('camera');
+          if (uri) await save({ photo_path: await storePhoto(uri, person.id, person.photo_path), photo_source: 'local' });
+        },
+      },
+      {
+        text: 'Choose from gallery',
+        onPress: async () => {
+          const uri = await pickPhoto('library');
+          if (uri) await save({ photo_path: await storePhoto(uri, person.id, person.photo_path), photo_source: 'local' });
+        },
+      },
+    ];
+    if (person.phone_contact_id) {
+      options.push({
+        text: 'Use phone contact photo',
+        onPress: async () => {
+          if (!(await applyContactPhoto(person))) Alert.alert('No photo', 'The linked phone contact has no photo.');
+        },
+      });
+    }
+    if (person.photo_path) {
+      options.push({
+        text: 'Remove photo',
+        style: 'destructive',
+        onPress: async () => {
+          deletePhoto(person.photo_path!);
+          await save({ photo_path: null, photo_source: 'none' });
+        },
+      });
+    }
+    options.push({ text: 'Cancel', style: 'cancel' });
+    Alert.alert('Photo', undefined, options);
+  };
+
+  const openLink = async (l: Link) => {
+    const url = linkUrl(l.kind, l.value);
+    if (!url) return Alert.alert(LINK_LABELS[l.kind], l.value);
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Could not open', url);
+    }
+  };
+
+  const linkContact = async () => {
+    try {
+      await pickAndLinkContact(person);
+    } catch (e) {
+      Alert.alert('Could not link contact', String(e));
+    }
+  };
+
+  const contactMenu = () => {
+    Alert.alert('Phone contact', undefined, [
+      { text: 'Open in Contacts', onPress: () => openInContacts(person.phone_contact_id!) },
+      { text: 'Link a different contact', onPress: linkContact },
+      { text: 'Unlink', style: 'destructive', onPress: () => unlinkContact(person) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
+  const createContact = async () => {
+    const created = await createPhoneContact(person, links);
+    if (created) {
+      Alert.alert('Link the new contact?', 'Pick the contact you just created to link it.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Pick contact', onPress: linkContact },
+      ]);
+    }
+  };
+
+  const interactionMenu = (i: Interaction) =>
+    Alert.alert(formatDate(i.on_date), i.note ?? undefined, [
+      { text: 'Delete', style: 'destructive', onPress: () => deleteInteraction(i) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+
+  const remove = () =>
+    Alert.alert('Delete permanently?', `${title} and everything about them will be deleted. This can’t be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          if (person.photo_path) deletePhoto(person.photo_path);
+          await deletePerson(person.id);
+          router.back();
+        },
+      },
+    ]);
+
+  const due = rule ? effectiveDue(rule.next_due, rule.snoozed_until) : null;
+  const bucket = due ? dueBucket(due, today) : null;
+  const reminderLabel = !rule
+    ? '⏰ Set reminder'
+    : !rule.active
+      ? '⏸ Reminder paused'
+      : bucket === 'overdue' || bucket === 'today'
+        ? `⏰ ${due === today ? 'Reach out today' : `Overdue since ${formatShort(due!)}`}`
+        : `⏰ Reach out around ${formatShort(due!)}`;
+
+  return (
+    <>
+      <Stack.Screen options={{ title }} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 60 }}>
+        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+          <Pressable onPress={changePhoto} accessibilityLabel="Change photo">
+            <Avatar name={person.name} path={person.photo_path} seed={person.id} size={72} />
+          </Pressable>
+          <View style={{ flex: 1, gap: 8 }}>
+            <InlineText key={`n${person.name}`} value={person.name} placeholder="Name" big onSave={(v) => save({ name: v })} />
+            <InlineText key={`d${person.description}`} value={person.description} placeholder="Description" onSave={(v) => save({ description: v })} />
+          </View>
+        </View>
+
+        <ChipRow>
+          {tags.map((t) => (
+            <Chip key={t.id} label={`#${t.name}`} active onPress={() => setSheet('tags')} />
+          ))}
+          <Chip label={tags.length ? 'Edit tags' : '+ Tags'} onPress={() => setSheet('tags')} />
+        </ChipRow>
+
+        <Card>
+          <T variant="heading">Met</T>
+          <ChipRow>
+            <Chip
+              label={person.met_on ? formatDate(person.met_on, { approx: !!person.met_on_approx }) : 'Date unknown'}
+              active={!!person.met_on}
+              onPress={async () => {
+                const d = await pickDate(person.met_on);
+                if (d) await save({ met_on: d });
+              }}
+            />
+            {person.met_on ? (
+              <Chip label="Approximate" active={!!person.met_on_approx} onPress={() => save({ met_on_approx: person.met_on_approx ? 0 : 1 })} />
+            ) : null}
+            {person.met_on ? <Chip label="Clear" onPress={() => save({ met_on: null, met_on_approx: 0 })} /> : null}
+          </ChipRow>
+          <InlineText key={`p${person.met_place}`} value={person.met_place} placeholder="Where" onSave={(v) => save({ met_place: v })} />
+        </Card>
+
+        <View style={{ gap: 10 }}>
+          <Pressable
+            onPress={() => setSheet('reminder')}
+            style={{
+              backgroundColor: bucket === 'overdue' ? c.danger + '22' : bucket === 'today' ? c.warn + '22' : c.chip,
+              borderRadius: 12,
+              padding: 12,
+              gap: 2,
+            }}
+          >
+            <T variant="label" style={{ color: bucket === 'overdue' ? c.danger : bucket === 'today' ? c.warn : c.text }}>
+              {reminderLabel}
+            </T>
+            {rule ? <T variant="small">{describeRule(rule.interval_value, rule.interval_unit, rule.jitter_days)}</T> : null}
+          </Pressable>
+          {rule && rule.active && (bucket === 'overdue' || bucket === 'today') ? (
+            <ChipRow>
+              <Chip label="Snooze 1 day" onPress={() => snoozeRule(person.id, addDays(today, 1))} />
+              <Chip label="3 days" onPress={() => snoozeRule(person.id, addDays(today, 3))} />
+              <Chip label="1 week" onPress={() => snoozeRule(person.id, addDays(today, 7))} />
+            </ChipRow>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Button title="✓ Log contact" onPress={() => setSheet('log')} />
+            {phones[0] ? <Button title="Call" kind="secondary" onPress={() => Linking.openURL(linkUrl('phone', phones[0])!)} /> : null}
+            {phones[0] ? (
+              <Button
+                title="Text"
+                kind="secondary"
+                onPress={() => Linking.openURL(`sms:${phones[0].replace(/[^\d+]/g, '')}`)}
+              />
+            ) : null}
+          </View>
+        </View>
+
+        {sections.map(([section, fields]) => (
+          <Section key={section} title={section}>
+            <Card>
+              {fields.map(({ def, value }) => (
+                <FieldEditor
+                  key={def.id}
+                  personId={person.id}
+                  def={def}
+                  value={value}
+                  autoFocus={focusField === def.id}
+                  onRemove={() => hideField(def.id)}
+                />
+              ))}
+            </Card>
+          </Section>
+        ))}
+
+        <Section title="Add details">
+          <ChipRow>
+            {suggestions.map((d) => (
+              <Chip key={d.id} label={`+ ${d.name}`} onPress={() => showField(d)} />
+            ))}
+            <Chip label="+ Add field…" onPress={() => setSheet('field')} />
+          </ChipRow>
+        </Section>
+
+        <Section title="Phone contact">
+          <Card>
+            {person.phone_contact_id ? (
+              contact === 'missing' ? (
+                <>
+                  <T variant="muted">Contact link broken. The contact may have been deleted, or contacts permission was removed.</T>
+                  <Button title="Relink" kind="secondary" onPress={linkContact} />
+                </>
+              ) : (
+                <>
+                  <Pressable onPress={contactMenu}>
+                    <T variant="label">{contact?.fullName ?? 'Linked contact'} ›</T>
+                  </Pressable>
+                  {contact?.phones.map((p, i) => (
+                    <Pressable key={`p${i}`} onPress={() => Linking.openURL(linkUrl('phone', p.number)!)}>
+                      <T>
+                        📞 {p.number}
+                        {p.label ? <T variant="small"> {p.label} · from Contacts</T> : <T variant="small"> from Contacts</T>}
+                      </T>
+                    </Pressable>
+                  ))}
+                  {contact?.emails.map((e, i) => (
+                    <Pressable key={`e${i}`} onPress={() => Linking.openURL(`mailto:${e.address}`)}>
+                      <T>
+                        ✉️ {e.address} <T variant="small">from Contacts</T>
+                      </T>
+                    </Pressable>
+                  ))}
+                </>
+              )
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <Button title="Link phone contact" kind="secondary" onPress={linkContact} />
+                <Button title="Create phone contact" kind="secondary" onPress={createContact} />
+              </View>
+            )}
+          </Card>
+        </Section>
+
+        <Section
+          title="Links"
+          right={
+            <Button
+              title="+ Add"
+              kind="ghost"
+              small
+              onPress={() => {
+                setEditingLink(null);
+                setSheet('link');
+              }}
+            />
+          }
+        >
+          {links.length === 0 ? (
+            <T variant="muted">Social profiles, phone numbers, emails, websites.</T>
+          ) : (
+            <Card style={{ paddingHorizontal: 0, paddingVertical: 4, gap: 0 }}>
+              {links.map((l) => (
+                <Row
+                  key={l.id}
+                  title={l.value}
+                  subtitle={[LINK_LABELS[l.kind], l.label].filter(Boolean).join(' · ')}
+                  onPress={() => openLink(l)}
+                  onLongPress={() => {
+                    setEditingLink(l);
+                    setSheet('link');
+                  }}
+                />
+              ))}
+            </Card>
+          )}
+        </Section>
+
+        <Section title="Notes">
+          <InlineText key={`o${person.notes}`} value={person.notes} placeholder="Anything worth remembering" multiline onSave={(v) => save({ notes: v })} />
+        </Section>
+
+        <Section title="Timeline" right={<Button title="+ Add" kind="ghost" small onPress={() => setSheet('log')} />}>
+          {interactions.length === 0 ? (
+            <T variant="muted">No contact logged yet.</T>
+          ) : (
+            <Card style={{ paddingHorizontal: 0, paddingVertical: 4, gap: 0 }}>
+              {interactions.map((i) => (
+                <Row
+                  key={i.id}
+                  title={`${formatShort(i.on_date)} · ${i.kind === 'met' ? 'In person' : i.kind[0].toUpperCase() + i.kind.slice(1)}`}
+                  subtitle={[i.note, i.counts_as_contact ? null : 'not counted'].filter(Boolean).join(' · ') || null}
+                  onLongPress={() => interactionMenu(i)}
+                />
+              ))}
+            </Card>
+          )}
+        </Section>
+
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button
+            title={person.archived ? 'Unarchive' : 'Archive'}
+            kind="secondary"
+            onPress={() => save({ archived: person.archived ? 0 : 1 })}
+            style={{ flex: 1 }}
+          />
+          <Button title="Delete" kind="danger" onPress={remove} style={{ flex: 1 }} />
+        </View>
+        <T variant="small" style={{ textAlign: 'center' }}>
+          Added {formatDate(person.created_at.slice(0, 10))}
+        </T>
+      </ScrollView>
+
+      <LogContactSheet personId={person.id} visible={sheet === 'log'} onClose={() => setSheet(null)} />
+      <ReminderSheet personId={person.id} rule={rule} visible={sheet === 'reminder'} onClose={() => setSheet(null)} />
+      <LinkSheet personId={person.id} link={editingLink} visible={sheet === 'link'} onClose={() => setSheet(null)} />
+      <TagSheet personId={person.id} current={tags} allTags={allTags ?? []} visible={sheet === 'tags'} onClose={() => setSheet(null)} />
+      <FieldPickerSheet
+        visible={sheet === 'field'}
+        onClose={() => setSheet(null)}
+        defs={defs}
+        usedIds={new Set([...filledIds, ...pendingFields])}
+        onPicked={showField}
+      />
+    </>
+  );
+}
+

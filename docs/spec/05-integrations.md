@@ -1,0 +1,71 @@
+# 05 — Integrations
+
+## Phone contacts
+
+Uses `expo-contacts` (`READ_CONTACTS` permission, requested the first time you tap "Link phone contact").
+
+- **Link:** pick a contact from a searchable list. Store `phone_contact_id` (expo-contacts SDK 58 does not expose the Android lookup key).
+- **Shown from the contact:** phone numbers and emails, displayed read-only under Links with a "from Contacts" badge. They're **not copied**, so the phone contact stays the source of truth.
+- **Actions:** Call / Text use the contact's primary number. "Open in Contacts" opens the system contact.
+- **Photo:** the phone contact can be the photo source (see below).
+- **Stale link:** if the ID no longer resolves, show "Contact link broken" with a Relink button. Automatic re-matching by name + phone is phase 2.
+- **Promote to phone contact:** when someone becomes a real friend, "Create phone contact" opens the system contact form pre-filled with the name and links, then links the result.
+- No writing to phone contacts beyond that form. The app never edits them silently.
+
+## Social links
+
+Links only: no social media APIs, no sign-ins. Handles and URLs are stored in the `link` table. Tapping one opens the native app through its URL, falling back to the browser:
+
+| Kind | Opens |
+|---|---|
+| instagram | `https://instagram.com/<handle>` |
+| facebook | stored profile URL (Facebook handles are unreliable, so store the full URL) |
+| linkedin | `https://linkedin.com/in/<handle>` |
+| x | `https://x.com/<handle>` |
+| bluesky | `https://bsky.app/profile/<handle>` |
+| mastodon | `https://<instance>/@<user>` |
+| github | `https://github.com/<handle>` |
+
+**Share-to-app (phase 2):** register as an Android share target for text/URLs. Sharing a profile from Instagram, LinkedIn or elsewhere into the app asks "Add to which person?" (or a new person) and creates the link automatically.
+
+## Photo sources
+
+You pick one active source per person. Every source caches its image to `photo_path`, so the list loads instantly.
+
+| Source | How | Phase |
+|---|---|---|
+| Local | Camera or gallery, with square crop (`expo-image-picker`) | 1 |
+| Phone contact | Photo from the linked contact (`expo-contacts`, image field); copied into app storage when linked, refreshed when the detail page opens if older than 7 days | 1 |
+
+If the linked contact has no photo, the picker shows "No photo on this contact" and keeps the current one. If a contact's photo is ever synced from another app (e.g. Google Contacts), it comes along automatically.
+
+For people you only know from social media: screenshot their profile, then use "Photo from gallery" with crop.
+
+## Obsidian import
+
+Your existing People notes (`Shared Notes/Personal/People` in your vault) have no frontmatter. Their structure is:
+
+```
+People/<Group>/<Name>.md
+  <preamble text>            e.g. "Showed up 4/27/25."
+  ## Description
+  ## Job / Hobbies / Family / Church History / Other
+  # Food Preferences → ## Likes / ## Dislikes
+```
+
+Mapping:
+
+| Obsidian | App |
+|---|---|
+| File name | `name` |
+| Parent folder (RLC, Work) | tag |
+| Text before the first heading | `notes`; if it contains a date (`4/27/25`), also set `met_on` |
+| `## Description` | Distinguishing features (or `notes` if you'd rather) |
+| `## Job`, `## Hobbies`, `## Family` | Matching pre-loaded fields |
+| `## Likes` / `## Dislikes` under Food Preferences | Food likes / Food dislikes (one list item per line) |
+| Any other `##` heading (Church History, Other) | A new `long_text` field with that heading's name |
+| Placeholder text like `_Unsure_` | Skipped |
+
+Flow: Settings → Import from Obsidian → pick the `People` folder through Android's folder picker (Storage Access Framework) → a preview screen shows each person and how their sections map → Import.
+
+There are only 4 notes today, so typing them in by hand is a valid alternative. The importer is in phase 2 as a convenience, not as a blocker.

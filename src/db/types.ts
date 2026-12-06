@@ -1,0 +1,105 @@
+import type { ISODate } from '@/lib/dates';
+import type { LinkKind } from '@/lib/links';
+import type { IntervalUnit } from '@/lib/reminders';
+
+export type PhotoSource = 'none' | 'local' | 'phone_contact';
+
+export type Person = {
+  id: string;
+  name: string | null;
+  description: string | null;
+  met_on: ISODate | null;
+  met_on_approx: number;
+  met_place: string | null;
+  met_lat: number | null;
+  met_lng: number | null;
+  notes: string | null;
+  photo_source: PhotoSource;
+  photo_path: string | null;
+  photo_refreshed_at: string | null;
+  phone_contact_id: string | null;
+  archived: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export const FIELD_TYPES = ['text', 'long_text', 'choice', 'multi_choice', 'list', 'number', 'date'] as const;
+export type FieldType = (typeof FIELD_TYPES)[number];
+
+export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
+  text: 'Short text',
+  long_text: 'Long text',
+  choice: 'Choice',
+  multi_choice: 'Multiple choice',
+  list: 'List',
+  number: 'Number',
+  date: 'Date',
+};
+
+/** Type changes allowed without converting stored values. */
+export const COMPATIBLE_TYPES: Record<FieldType, FieldType[]> = {
+  text: ['text', 'long_text'],
+  long_text: ['long_text', 'text'],
+  choice: ['choice', 'multi_choice'],
+  multi_choice: ['multi_choice'],
+  list: ['list'],
+  number: ['number'],
+  date: ['date'],
+};
+
+export type FieldDef = {
+  id: string;
+  name: string;
+  type: FieldType;
+  options: string | null;
+  section: string | null;
+  sort_order: number;
+  suggested: number;
+  archived: number;
+};
+
+export type FieldValueRow = FieldDef & { field_id: string; value: string };
+
+export type Tag = { id: string; name: string; color: string | null };
+
+export type Link = { id: string; person_id: string; kind: LinkKind; value: string; label: string | null };
+
+export const INTERACTION_KINDS = ['met', 'text', 'call', 'social', 'other'] as const;
+export type InteractionKind = (typeof INTERACTION_KINDS)[number];
+
+export type Interaction = {
+  id: string;
+  person_id: string;
+  on_date: ISODate;
+  kind: InteractionKind;
+  note: string | null;
+  counts_as_contact: number;
+};
+
+export type ReminderRule = {
+  person_id: string;
+  interval_value: number;
+  interval_unit: IntervalUnit;
+  jitter_days: number;
+  anchor_date: ISODate;
+  next_due: ISODate;
+  snoozed_until: ISODate | null;
+  active: number;
+};
+
+export type PersonListRow = Person & {
+  first_tag: string | null;
+  last_contact: ISODate | null;
+  next_due: ISODate | null;
+  snoozed_until: ISODate | null;
+  rule_active: number | null;
+};
+
+export type PersonDetail = {
+  person: Person;
+  tags: Tag[];
+  fields: FieldValueRow[];
+  links: Link[];
+  interactions: Interaction[];
+  rule: ReminderRule | null;
+};

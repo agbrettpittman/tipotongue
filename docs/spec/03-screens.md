@@ -1,0 +1,72 @@
+# 03 — Screens
+
+Bottom navigation with three tabs: **People**, **Due**, **Settings**. A floating **+** button on People and Due opens quick-add.
+
+## People (home)
+
+- Search box at the top (see [02 › Search](02-data-model.md#search)); filter chips beneath it.
+- Sort: Recently added (default), Recently contacted, Met date, Name.
+- Each row: avatar, display name, subtitle (description or met-at), and a small "due" dot if a reminder is due or overdue.
+- Long-press a row: Log contact · Archive · Delete.
+
+## Quick-add (bottom sheet)
+
+Optimized for "I'm standing on a cruise deck and just finished talking to someone".
+
+| Field | Default |
+|---|---|
+| Description | Focused, keyboard open |
+| Name | Empty |
+| Met on | Today |
+| Met at | Last-used place, one tap to clear (you often meet several people in the same place) |
+| Tags | Last-used tags as chips you can toggle |
+| Photo | Camera / gallery buttons |
+| 📍 Use current location | Off; tap to fill met_lat/lng and reverse-geocode into Met at |
+
+**Save** returns to the list. **Save & add details** opens the detail page. The only thing quick-add needs is *any one* non-empty value; otherwise Save is disabled.
+
+Android app shortcut (long-press launcher icon → "Add person"): deferred to phase 2. Expo SDK 58 has no official Android shortcuts module, so it needs a custom config plugin.
+
+## Person detail
+
+Top to bottom:
+
+1. **Header:** photo (tap to change source, see [05](05-integrations.md#photo-sources)), name, description, tags.
+2. **Met card:** "Met ~Apr 2025 at RLC".
+3. **Reminder chip:** "Reach out around Jan 12" / "Overdue 3 days" / "Set reminder". Tapping it opens the reminder editor ([04](04-reminders.md)).
+4. **Actions row:** Log contact · Call · Text · open linked phone contact · one icon per social link.
+5. **Fields**, grouped by `section`. Only fields that have values are shown.
+6. **"Add details" row:** chips for each `suggested` field not yet filled (Hair, Eyes, Skin…). Tapping one adds it with the editor open.
+7. **+ Add field** (see below).
+8. **Links** (phone, email, socials).
+9. **Notes** (Markdown).
+10. **Timeline:** interactions, newest first, with "+ Add" at the top.
+
+Editing is inline: tap a value to edit, and it saves on blur. No separate edit mode.
+
+### Adding a field from the contact page
+
+1. Tap **+ Add field** and a picker opens with a search box.
+2. As you type, matching existing field definitions are listed (including archived ones, shown greyed out with "restore").
+3. If there's no exact match, the last row is **Create "Church history"**.
+4. Creating it asks only for the **type** (defaults to `text`) and, optionally, a section. One screen, two taps.
+5. The new `field_def` exists from then on, and **+ Add field** offers it on every contact.
+
+### Rich-text fields
+
+`long_text` fields and Notes support Markdown with nested bullets (your Obsidian notes use nested lists heavily). Phase 1 uses a plain multiline input (Markdown is stored as typed, not rendered). A rendered preview is phase 2.
+
+## Due
+
+- Sections: **Overdue**, **Today**, **This week**, **Upcoming**.
+- Row actions: **Done** (logs a `counts_as_contact` interaction dated today and re-rolls the next date) · **Snooze** (1 day / 3 days / 1 week / pick a date) · open person.
+- Tapping the daily notification opens here.
+
+## Settings
+
+- **Fields:** list of all field definitions. Rename, change section, reorder, archive. You can change the type only between compatible types (text ↔ long_text, choice → multi_choice).
+- **Tags:** rename, recolor, merge, delete (removes the tag only; people are kept).
+- **Reminders:** digest time (default 9:00), default interval and variation for new rules.
+- **Backup & export:** see [06](06-build-and-roadmap.md#backup).
+- **Import from Obsidian:** see [05](05-integrations.md#obsidian-import).
+- **Theme:** follow system / light / dark.
