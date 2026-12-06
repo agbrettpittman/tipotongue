@@ -165,8 +165,8 @@ export default function SettingsScreen() {
             />
           </View>
           <T variant="small">
-            Some phones stop notifications to save battery. If reminders don’t arrive, exempt Acquaint from battery
-            optimization in its system settings.
+            Some phones stop notifications to save battery. If reminders don’t arrive, set Acquaint’s battery use to
+            Unrestricted in its system settings (Samsung: Battery → Unrestricted, and keep it out of Sleeping apps).
           </T>
           <Button title="Open app system settings" kind="secondary" small onPress={() => Linking.openSettings()} />
         </Card>

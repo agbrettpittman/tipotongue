@@ -53,11 +53,34 @@ function atTime(date: string, hhmm: string): Date {
   return d;
 }
 
+let running: Promise<void> | null = null;
+let rerun = false;
+
 /**
  * Notifications can't compute their text when they fire, so plan PLAN_DAYS of digests ahead and
  * re-plan on every app open and data change. Fallback nudges cover long stretches without opening the app.
+ * Calls overlap (launch, foreground, data change); runs are serialized so two can't interleave
+ * cancel/schedule and leave duplicates.
  */
-export async function rescheduleDigests(): Promise<void> {
+export function rescheduleDigests(): Promise<void> {
+  if (running) {
+    rerun = true;
+    return running;
+  }
+  running = (async () => {
+    try {
+      do {
+        rerun = false;
+        await planDigestNotifications();
+      } while (rerun);
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
+}
+
+async function planDigestNotifications(): Promise<void> {
   const granted = await ensureNotificationPermission(false);
   await Notifications.cancelAllScheduledNotificationsAsync();
   if (!granted) return;
@@ -75,6 +98,7 @@ export async function rescheduleDigests(): Promise<void> {
     const date = atTime(day.date, time);
     if (date <= now) continue;
     await Notifications.scheduleNotificationAsync({
+      identifier: `digest-${day.date}`,
       content: { title: digestTitle(day), body: digestBody(day), data: { url: DUE_URL } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL },
     });
@@ -83,6 +107,7 @@ export async function rescheduleDigests(): Promise<void> {
   if (rules.length === 0) return;
   for (let i = 0; i < FALLBACK_COUNT; i++) {
     await Notifications.scheduleNotificationAsync({
+      identifier: `fallback-${i}`,
       content: { title: 'Check who to reach out to', body: 'Open Acquaint to see who is due.', data: { url: DUE_URL } },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,

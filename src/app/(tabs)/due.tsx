@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
-import { Alert, SectionList, View } from 'react-native';
+import { useState } from 'react';
+import { SectionList, View } from 'react-native';
 
 import { logContactToday } from '@/db/people';
 import { type DueRow, listActiveRules, snoozeRule } from '@/db/reminders';
 import { addDays, type ISODate, relativeDue, todayISO } from '@/lib/dates';
 import { displayTitle } from '@/lib/display';
 import { type DueBucket, dueBucket, effectiveDue } from '@/lib/reminders';
-import { Avatar, Button, Divider, Empty, Row, T } from '@/ui/components';
+import { Avatar, Button, Chip, ChipRow, Divider, Empty, Row, T } from '@/ui/components';
 import { pickDate } from '@/ui/pickers';
 import { useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
@@ -23,6 +24,7 @@ type Item = DueRow & { due: ISODate };
 export default function DueScreen() {
   const c = useTheme();
   const today = todayISO();
+  const [snoozing, setSnoozing] = useState<string | null>(null);
 
   const { data: sections } = useData(async () => {
     const rules = await listActiveRules();
@@ -35,21 +37,9 @@ export default function DueScreen() {
       .filter((s) => s.data.length > 0);
   }, [today]);
 
-  const snooze = (item: Item) => {
-    const until = (days: number) => () => snoozeRule(item.person_id, addDays(today, days));
-    Alert.alert('Snooze until…', undefined, [
-      { text: 'Tomorrow', onPress: until(1) },
-      { text: 'In 3 days', onPress: until(3) },
-      { text: 'In a week', onPress: until(7) },
-      {
-        text: 'Pick a date',
-        onPress: async () => {
-          const d = await pickDate(addDays(today, 1));
-          if (d) await snoozeRule(item.person_id, d);
-        },
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+  const snooze = async (item: Item, until: ISODate | null) => {
+    setSnoozing(null);
+    if (until) await snoozeRule(item.person_id, until);
   };
 
   return (
@@ -85,7 +75,22 @@ export default function DueScreen() {
             {actionable ? (
               <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 72, paddingRight: 16, paddingBottom: 10 }}>
                 <Button title="✓ Done" small onPress={() => logContactToday(item.person_id)} />
-                <Button title="Snooze" small kind="secondary" onPress={() => snooze(item)} />
+                <Button
+                  title="Snooze"
+                  small
+                  kind="secondary"
+                  onPress={() => setSnoozing(snoozing === item.person_id ? null : item.person_id)}
+                />
+              </View>
+            ) : null}
+            {snoozing === item.person_id ? (
+              <View style={{ paddingLeft: 72, paddingRight: 16, paddingBottom: 12 }}>
+                <ChipRow>
+                  <Chip label="1 day" onPress={() => snooze(item, addDays(today, 1))} />
+                  <Chip label="3 days" onPress={() => snooze(item, addDays(today, 3))} />
+                  <Chip label="1 week" onPress={() => snooze(item, addDays(today, 7))} />
+                  <Chip label="Pick date…" onPress={async () => snooze(item, await pickDate(addDays(today, 1)))} />
+                </ChipRow>
               </View>
             ) : null}
           </View>

@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { listFieldDefs } from '@/db/fields';
 import { deleteInteraction, deletePerson, getPersonDetail, updatePerson } from '@/db/people';
@@ -28,7 +29,9 @@ import { LinkSheet, LogContactSheet, ReminderSheet, TagSheet } from '@/person/Sh
 import { Avatar, Button, Card, Chip, ChipRow, Input, Row, Section, T } from '@/ui/components';
 import { pickDate } from '@/ui/pickers';
 import { useTheme } from '@/ui/theme';
+import { useAutosave } from '@/ui/useAutosave';
 import { useData } from '@/ui/useData';
+import { useKeyboardHeight } from '@/ui/useKeyboardHeight';
 
 type SheetName = 'log' | 'reminder' | 'link' | 'tags' | 'field' | null;
 
@@ -45,12 +48,12 @@ function InlineText({
   big?: boolean;
   multiline?: boolean;
 }) {
-  const [text, setText] = useState(value ?? '');
+  const { text, change, flush } = useAutosave(value ?? '', onSave);
   return (
     <Input
       value={text}
-      onChangeText={setText}
-      onBlur={() => text !== (value ?? '') && onSave(text)}
+      onChangeText={change}
+      onBlur={flush}
       placeholder={placeholder}
       multiline={multiline}
       style={[
@@ -64,6 +67,8 @@ function InlineText({
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   const today = todayISO();
   const [sheet, setSheet] = useState<SheetName>(null);
   const [editingLink, setEditingLink] = useState<Link | null>(null);
@@ -243,14 +248,17 @@ export default function PersonScreen() {
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 60 }}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 60 + (keyboard || insets.bottom) }}
+      >
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
           <Pressable onPress={changePhoto} accessibilityLabel="Change photo">
             <Avatar name={person.name} path={person.photo_path} seed={person.id} size={72} />
           </Pressable>
           <View style={{ flex: 1, gap: 8 }}>
-            <InlineText key={`n${person.name}`} value={person.name} placeholder="Name" big onSave={(v) => save({ name: v })} />
-            <InlineText key={`d${person.description}`} value={person.description} placeholder="Description" onSave={(v) => save({ description: v })} />
+            <InlineText value={person.name} placeholder="Name" big onSave={(v) => save({ name: v })} />
+            <InlineText value={person.description} placeholder="Description" onSave={(v) => save({ description: v })} />
           </View>
         </View>
 
@@ -277,7 +285,7 @@ export default function PersonScreen() {
             ) : null}
             {person.met_on ? <Chip label="Clear" onPress={() => save({ met_on: null, met_on_approx: 0 })} /> : null}
           </ChipRow>
-          <InlineText key={`p${person.met_place}`} value={person.met_place} placeholder="Where" onSave={(v) => save({ met_place: v })} />
+          <InlineText value={person.met_place} placeholder="Where" onSave={(v) => save({ met_place: v })} />
         </Card>
 
         <View style={{ gap: 10 }}>
@@ -415,7 +423,7 @@ export default function PersonScreen() {
         </Section>
 
         <Section title="Notes">
-          <InlineText key={`o${person.notes}`} value={person.notes} placeholder="Anything worth remembering" multiline onSave={(v) => save({ notes: v })} />
+          <InlineText value={person.notes} placeholder="Anything worth remembering" multiline onSave={(v) => save({ notes: v })} />
         </Section>
 
         <Section title="Timeline" right={<Button title="+ Add" kind="ghost" small onPress={() => setSheet('log')} />}>

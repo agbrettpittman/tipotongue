@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { createPerson, updatePerson } from '@/db/people';
 import { getSettings, setSetting } from '@/db/settings';
@@ -10,7 +11,9 @@ import { currentPlace } from '@/lib/location';
 import { pickPhoto, storePhoto } from '@/lib/photos';
 import { Avatar, Button, Chip, ChipRow, Input, T } from '@/ui/components';
 import { pickDate } from '@/ui/pickers';
+import { useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
+import { useKeyboardHeight } from '@/ui/useKeyboardHeight';
 
 export default function AddPerson() {
   const [description, setDescription] = useState('');
@@ -25,6 +28,9 @@ export default function AddPerson() {
   const [saving, setSaving] = useState(false);
 
   const { data: tags } = useData(listTags, []);
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
 
   useEffect(() => {
     getSettings().then((s) => {
@@ -37,7 +43,8 @@ export default function AddPerson() {
     });
   }, []);
 
-  const canSave = !!(description.trim() || name.trim() || place.trim() || photo || tagIds.length);
+  // Place and tags are prefilled from last time, so they alone don't count.
+  const canSave = !!(description.trim() || name.trim() || photo);
 
   const toggleTag = (id: string) => setTagIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
@@ -94,71 +101,87 @@ export default function AddPerson() {
   };
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
-      <Input
-        autoFocus
-        value={description}
-        onChangeText={setDescription}
-        placeholder="Description, e.g. Blonde kid, UK cruise"
-        returnKeyType="next"
-      />
-      <Input value={name} onChangeText={setName} placeholder="Name (if you got it)" autoCapitalize="words" />
-
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
-        <View style={{ flex: 1 }}>
-          <Input
-            label="Met at"
-            value={place}
-            onChangeText={(t) => {
-              setPlace(t);
-              setCoords(null);
-            }}
-            placeholder="Where"
-          />
-        </View>
-        {place ? <Button title="Clear" kind="secondary" small onPress={() => { setPlace(''); setCoords(null); }} /> : null}
-      </View>
-      <Button title={locating ? 'Locating…' : '📍 Use current location'} kind="secondary" onPress={useLocation} disabled={locating} />
-
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-        <T variant="muted">Met on</T>
-        <Chip
-          label={metOn ? formatShort(metOn) : 'Unknown'}
-          active={!!metOn}
-          onPress={async () => {
-            const d = await pickDate(metOn);
-            if (d) setMetOn(d);
-          }}
+    <View style={{ flex: 1, paddingBottom: keyboard }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 24 }}>
+        <Input
+          autoFocus
+          value={description}
+          onChangeText={setDescription}
+          placeholder="Description, e.g. Blonde kid, UK cruise"
+          returnKeyType="next"
         />
-        {metOn ? <Chip label="Clear" onPress={() => setMetOn(null)} /> : <Chip label="Today" onPress={() => setMetOn(todayISO())} />}
-      </View>
+        <Input value={name} onChangeText={setName} placeholder="Name (if you got it)" autoCapitalize="words" />
 
-      <View style={{ gap: 8 }}>
-        <T variant="muted">Tags</T>
-        <ChipRow>
-          {tags?.map((t) => (
-            <Chip key={t.id} label={`#${t.name}`} active={tagIds.includes(t.id)} onPress={() => toggleTag(t.id)} />
-          ))}
-        </ChipRow>
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
           <View style={{ flex: 1 }}>
-            <Input value={newTag} onChangeText={setNewTag} placeholder="New tag" onSubmitEditing={addTag} />
+            <Input
+              label="Met at"
+              value={place}
+              onChangeText={(t) => {
+                setPlace(t);
+                setCoords(null);
+              }}
+              placeholder="Where"
+            />
           </View>
-          <Button title="Add" kind="secondary" small onPress={addTag} disabled={!newTag.trim()} />
+          {place ? <Button title="Clear" kind="secondary" small onPress={() => { setPlace(''); setCoords(null); }} /> : null}
+        </View>
+        <Button title={locating ? 'Locating…' : '📍 Use current location'} kind="secondary" onPress={useLocation} disabled={locating} />
+
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          <T variant="muted">Met on</T>
+          <Chip
+            label={metOn ? formatShort(metOn) : 'Unknown'}
+            active={!!metOn}
+            onPress={async () => {
+              const d = await pickDate(metOn);
+              if (d) setMetOn(d);
+            }}
+          />
+          {metOn ? <Chip label="Clear" onPress={() => setMetOn(null)} /> : <Chip label="Today" onPress={() => setMetOn(todayISO())} />}
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <T variant="muted">Tags</T>
+          <ChipRow>
+            {tags?.map((t) => (
+              <Chip key={t.id} label={`#${t.name}`} active={tagIds.includes(t.id)} onPress={() => toggleTag(t.id)} />
+            ))}
+          </ChipRow>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <Input value={newTag} onChangeText={setNewTag} placeholder="New tag" onSubmitEditing={addTag} />
+            </View>
+            <Button title="Add" kind="secondary" small onPress={addTag} disabled={!newTag.trim()} />
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          {photo ? <Avatar path={photo} seed="new" size={56} /> : null}
+          <Button title="📷 Camera" kind="secondary" small onPress={async () => setPhoto((await pickPhoto('camera')) ?? photo)} />
+          <Button title="🖼 Gallery" kind="secondary" small onPress={async () => setPhoto((await pickPhoto('library')) ?? photo)} />
+          {photo ? <Button title="Remove" kind="ghost" small onPress={() => setPhoto(null)} /> : null}
+        </View>
+      </ScrollView>
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: 10,
+          paddingHorizontal: 16,
+          paddingTop: 10,
+          paddingBottom: 10 + (keyboard ? 0 : insets.bottom),
+          borderTopWidth: 1,
+          borderTopColor: c.border,
+          backgroundColor: c.bg,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <Button title="Save" onPress={() => save(false)} disabled={!canSave || saving} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title="+ Details" kind="secondary" onPress={() => save(true)} disabled={!canSave || saving} />
         </View>
       </View>
-
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-        {photo ? <Avatar path={photo} seed="new" size={56} /> : null}
-        <Button title="📷 Camera" kind="secondary" small onPress={async () => setPhoto((await pickPhoto('camera')) ?? photo)} />
-        <Button title="🖼 Gallery" kind="secondary" small onPress={async () => setPhoto((await pickPhoto('library')) ?? photo)} />
-        {photo ? <Button title="Remove" kind="ghost" small onPress={() => setPhoto(null)} /> : null}
-      </View>
-
-      <View style={{ gap: 10, marginTop: 6 }}>
-        <Button title="Save" onPress={() => save(false)} disabled={!canSave || saving} />
-        <Button title="Save & add details" kind="secondary" onPress={() => save(true)} disabled={!canSave || saving} />
-      </View>
-    </ScrollView>
+    </View>
   );
 }

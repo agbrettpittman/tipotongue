@@ -50,7 +50,7 @@ export async function syncRuleToContacts(personId: string): Promise<void> {
   if (!rule) return;
   const last = await lastContactDate(personId);
   const anchor = last ?? rule.anchor_date;
-  if (anchor === rule.anchor_date && !rule.snoozed_until) return;
+  if (anchor === rule.anchor_date && !rule.snoozed_until && rule.next_due > anchor) return;
   const nextDue = rollNextDue({
     anchor,
     value: rule.interval_value,

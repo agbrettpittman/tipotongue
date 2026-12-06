@@ -71,6 +71,8 @@ function backupName(date = new Date()): string {
 export async function writeBackupToFolder(dirUri: string): Promise<string> {
   const dir = new Directory(dirUri);
   const name = backupName();
+  // SAF names a second file "… (1).json" instead of replacing one from the same minute.
+  for (const e of dir.list()) if (e instanceof File && e.name === name) e.delete();
   const file = dir.createFile(name, 'application/json');
   await file.write(JSON.stringify(await buildBackup()));
   await setSetting('last_backup_at', new Date().toISOString());
@@ -101,8 +103,17 @@ export async function pickBackupFolder(): Promise<string | null> {
   }
 }
 
+let autoRun: Promise<void> | null = null;
+
 /** Runs on app open; silently skips if no folder is set or the last backup is recent. */
-export async function autoBackupIfDue(): Promise<void> {
+export function autoBackupIfDue(): Promise<void> {
+  autoRun ??= runAutoBackup().finally(() => {
+    autoRun = null;
+  });
+  return autoRun;
+}
+
+async function runAutoBackup(): Promise<void> {
   const settings = await getSettings();
   if (!settings.backup_dir_uri) return;
   const last = settings.last_backup_at ? Date.parse(settings.last_backup_at) : 0;

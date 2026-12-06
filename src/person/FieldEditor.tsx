@@ -7,6 +7,7 @@ import { formatDate, isISODate } from '@/lib/dates';
 import { Button, Chip, ChipRow, Input, T } from '@/ui/components';
 import { pickDate } from '@/ui/pickers';
 import { useTheme } from '@/ui/theme';
+import { useAutosave } from '@/ui/useAutosave';
 
 type Props = {
   personId: string;
@@ -16,7 +17,7 @@ type Props = {
   onRemove: () => void;
 };
 
-/** Text-like input that saves when it loses focus. */
+/** Text-like input that saves as you type (debounced) and on blur. */
 function BlurInput({
   initial,
   onSave,
@@ -32,12 +33,12 @@ function BlurInput({
   autoFocus?: boolean;
   placeholder?: string;
 }) {
-  const [text, setText] = useState(initial);
+  const { text, change, flush } = useAutosave(initial, onSave);
   return (
     <Input
       value={text}
-      onChangeText={setText}
-      onBlur={() => text !== initial && onSave(text)}
+      onChangeText={change}
+      onBlur={flush}
       multiline={multiline}
       keyboardType={numeric ? 'decimal-pad' : 'default'}
       autoFocus={autoFocus}
@@ -80,7 +81,6 @@ export function FieldEditor({ personId, def, value, autoFocus, onRemove }: Props
     case 'number':
       editor = (
         <BlurInput
-          key={value ?? ''}
           initial={value ?? ''}
           onSave={save}
           multiline={def.type === 'long_text'}
