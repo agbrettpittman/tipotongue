@@ -61,6 +61,9 @@ One device and no sync means the phone is the only copy, so backup is phase 1, n
 - Signed APK via GitHub Actions
 - Unit tests for scheduler, fallback naming, migrations
 
+### Phase 1.5 — Threads
+- [Threads](07-threads.md): per-person tab, multiple people per thread, open/closed/pinned, updates, ask-after dates in Due
+
 ### Phase 2 — Connected
 - Obsidian importer
 - Android share target ("Add link to person")

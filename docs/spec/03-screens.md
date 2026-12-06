@@ -44,6 +44,8 @@ Top to bottom:
 
 Editing is inline: tap a value to edit, and it saves on blur. No separate edit mode.
 
+Phase 1.5 splits this page into tabs: **Details** (items 1–9) · **Threads** ([07](07-threads.md)) · **Timeline**.
+
 ### Adding a field from the contact page
 
 1. Tap **+ Add field** and a picker opens with a search box.
