@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Acquaint",
-    "slug": "acquaint",
+    "name": "Tipotongue",
+    "slug": "tipotongue",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -17,7 +17,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "dev.acquaint.app",
+      "package": "dev.tipotongue.app",
       "permissions": [
         "android.permission.READ_CONTACTS",
         "android.permission.WRITE_CONTACTS",
@@ -61,7 +61,7 @@
         }
       ]
     ],
-    "scheme": "acquaint",
+    "scheme": "tipotongue",
     "experiments": {
       "typedRoutes": true
     }

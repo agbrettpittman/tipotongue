@@ -165,7 +165,7 @@ export default function SettingsScreen() {
             />
           </View>
           <T variant="small">
-            Some phones stop notifications to save battery. If reminders don’t arrive, set Acquaint’s battery use to
+            Some phones stop notifications to save battery. If reminders don’t arrive, set Tipotongue’s battery use to
             Unrestricted in its system settings (Samsung: Battery → Unrestricted, and keep it out of Sleeping apps).
           </T>
           <Button title="Open app system settings" kind="secondary" small onPress={() => Linking.openSettings()} />
@@ -175,7 +175,7 @@ export default function SettingsScreen() {
       <Section title="Backup">
         <Card>
           <T variant="muted">
-            Acquaint keeps everything on this phone. Pick a folder (a Syncthing folder works well) and a backup is
+            Tipotongue keeps everything on this phone. Pick a folder (a Syncthing folder works well) and a backup is
             written there once a day when you open the app. The newest 14 are kept.
           </T>
           <T>Folder: {settings.backup_dir_uri ? folderLabel(settings.backup_dir_uri) : 'Not set'}</T>
@@ -192,7 +192,7 @@ export default function SettingsScreen() {
       </Section>
 
       <T variant="small" style={{ textAlign: 'center' }}>
-        Acquaint {Constants.expoConfig?.version ?? ''}
+        Tipotongue {Constants.expoConfig?.version ?? ''}
       </T>
     </ScrollView>
   );

@@ -35,7 +35,7 @@ No backend. FastAPI only comes in if sync or a desktop client ever becomes a goa
 
 One device and no sync means the phone is the only copy, so backup is phase 1, not an afterthought.
 
-- **Export format:** a single `acquaint-backup-YYYY-MM-DD-HHMM.json` (no zip library needed) containing:
+- **Export format:** a single `tipotongue-backup-YYYY-MM-DD-HHMM.json` (no zip library needed) containing:
   - `tables`: every table, human-readable
   - `photos`: images, base64-encoded
   - Markdown export (one file per person, for Obsidian) is phase 2.

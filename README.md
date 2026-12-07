@@ -1,4 +1,4 @@
-# Acquaint
+# Tipotongue
 
 A personal "better contacts" app for Android: remember the people you meet, even with no name ("Blonde kid, UK cruise"), describe them with fields you define, and get reminders to reach out at varied intervals so they don't feel automated.
 
@@ -42,16 +42,16 @@ Pushing a tag like `v0.1.0` runs `.github/workflows/release.yml`, which tests, b
 ### One-time: create a signing key
 
 ```sh
-keytool -genkeypair -v -storetype PKCS12 -keystore acquaint-release.jks -alias acquaint -keyalg RSA -keysize 2048 -validity 10000
+keytool -genkeypair -v -storetype PKCS12 -keystore tipotongue-release.jks -alias tipotongue -keyalg RSA -keysize 2048 -validity 10000
 ```
 
 Add these repository secrets (Settings → Secrets and variables → Actions):
 
 | Secret | Value |
 |---|---|
-| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 acquaint-release.jks` (PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("acquaint-release.jks"))`) |
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 tipotongue-release.jks` (PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("tipotongue-release.jks"))`) |
 | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_ALIAS` | `acquaint` |
+| `ANDROID_KEY_ALIAS` | `tipotongue` |
 | `ANDROID_KEY_PASSWORD` | Key password (same as the keystore password for PKCS12) |
 
 **Keep an offline copy of the keystore and passwords.** If you lose them, Android won't install updates over the existing app; you'd have to uninstall (wiping data) and restore from a backup.
@@ -69,4 +69,4 @@ git push origin v0.1.0
 
 ## Backups
 
-Settings → Backup → Choose folder. A backup (`acquaint-backup-YYYY-MM-DD-HHMM.json`, including photos) is written there once a day when the app opens, and the newest 14 are kept. Pointing it at a Syncthing folder gives you an off-phone copy without sync conflicts, because the app only ever creates new files. Restore replaces all data, after saving a copy of the current data first.
+Settings → Backup → Choose folder. A backup (`tipotongue-backup-YYYY-MM-DD-HHMM.json`, including photos) is written there once a day when the app opens, and the newest 14 are kept. Pointing it at a Syncthing folder gives you an off-phone copy without sync conflicts, because the app only ever creates new files. Restore replaces all data, after saving a copy of the current data first.

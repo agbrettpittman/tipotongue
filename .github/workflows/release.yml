@@ -61,16 +61,16 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Rename APK
-        run: mv android/app/build/outputs/apk/release/app-release.apk "acquaint-${APP_VERSION}.apk"
+        run: mv android/app/build/outputs/apk/release/app-release.apk "tipotongue-${APP_VERSION}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: acquaint-apk
-          path: acquaint-*.apk
+          name: tipotongue-apk
+          path: tipotongue-*.apk
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: acquaint-*.apk
+          files: tipotongue-*.apk
           generate_release_notes: true

@@ -108,7 +108,7 @@ async function planDigestNotifications(): Promise<void> {
   for (let i = 0; i < FALLBACK_COUNT; i++) {
     await Notifications.scheduleNotificationAsync({
       identifier: `fallback-${i}`,
-      content: { title: 'Check who to reach out to', body: 'Open Acquaint to see who is due.', data: { url: DUE_URL } },
+      content: { title: 'Check who to reach out to', body: 'Open Tipotongue to see who is due.', data: { url: DUE_URL } },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date: atTime(addDays(today, PLAN_DAYS + 1 + i * 7), time),

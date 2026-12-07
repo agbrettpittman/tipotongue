@@ -2,7 +2,7 @@ import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 
 import { migrate } from './migrations';
 
-export const DB_NAME = 'acquaint.db';
+export const DB_NAME = 'tipotongue.db';
 
 let instance: SQLiteDatabase | null = null;
 let ready: Promise<SQLiteDatabase> | null = null;

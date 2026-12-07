@@ -8,8 +8,8 @@ import { getSettings, setSetting } from '@/db/settings';
 import { emitDataChanged } from './events';
 import { photosDir } from './photos';
 
-const FORMAT = 'acquaint-backup';
-const PREFIX = 'acquaint-backup-';
+const FORMAT = 'tipotongue-backup';
+const PREFIX = 'tipotongue-backup-';
 const KEEP = 14;
 const AUTO_INTERVAL_MS = 24 * 3_600_000;
 
@@ -130,13 +130,13 @@ export async function shareBackup(): Promise<void> {
   if (file.exists) file.delete();
   file.create();
   await file.write(JSON.stringify(await buildBackup()));
-  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Export Acquaint backup' });
+  await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Export Tipotongue backup' });
 }
 
 export function validateBackup(data: unknown): BackupFile {
   const b = data as BackupFile;
   if (!b || b.format !== FORMAT || typeof b.tables !== 'object' || !Array.isArray(b.tables.person)) {
-    throw new Error('This file is not an Acquaint backup.');
+    throw new Error('This file is not an Tipotongue backup.');
   }
   if (b.schema_version > MIGRATIONS.length) {
     throw new Error('This backup is from a newer version of the app. Update the app first.');

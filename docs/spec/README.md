@@ -1,6 +1,6 @@
 # Personal CRM — Spec
 
-Working name: **Acquaint** (placeholder).
+Name: **Tipotongue**.
 
 A fast, offline, Android-only "better contacts" app for people you meet: many of them nameless, most of them met once. Every field is optional. You can describe people in rich detail, add your own reusable fields, and get reminders to reach out at irregular intervals so the reminders don't look automated.
 
