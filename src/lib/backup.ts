@@ -136,7 +136,7 @@ export async function shareBackup(): Promise<void> {
 export function validateBackup(data: unknown): BackupFile {
   const b = data as BackupFile;
   if (!b || b.format !== FORMAT || typeof b.tables !== 'object' || !Array.isArray(b.tables.person)) {
-    throw new Error('This file is not an Tipotongue backup.');
+    throw new Error('This file is not a Tipotongue backup.');
   }
   if (b.schema_version > MIGRATIONS.length) {
     throw new Error('This backup is from a newer version of the app. Update the app first.');
