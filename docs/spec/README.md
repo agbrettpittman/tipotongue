@@ -25,9 +25,9 @@ A fast, offline, Android-only "better contacts" app for people you meet: many of
 
 ## Open questions
 
-1. App name.
+1. App name. **Decided: Tipotongue.**
 2. Should pre-loaded fields (Hair, Eyes, …) appear empty on every contact, or only once filled? Proposed: they sit collapsed in an "Add details" row until filled ([03](03-screens.md#person-detail)).
 3. Do you want birthdays/anniversaries (yearly one-off reminders) in phase 1 or later? Currently phase 2.
 4. Location capture on quick-add: off by default, or on? Proposed: a "Use current location" button, never automatic.
-5. Name for [threads](07-threads.md): **Threads** (ongoing, something you follow and close) or **Stories**? Proposed: Threads.
+5. Name for [threads](07-threads.md). **Decided: Threads.**
 6. Which phase for threads? Proposed: phase 1.5, right after on-device fixes and before the Obsidian importer.

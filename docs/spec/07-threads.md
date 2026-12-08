@@ -1,6 +1,6 @@
 # 07 — Threads
 
-Working name: **Threads** (alternative: **Stories**; see [open questions](README.md#open-questions)).
+Name: **Threads**.
 
 Things going on in someone's life that you want to follow up on: a new job, a pregnancy, a move, an engagement, a surgery. A thread stays **open** while there's something to ask about, collects short updates each time you hear more, and is **closed** when it's resolved. One thread can involve several people: "Rachel & Gavin getting married" shows on both of their pages.
 
