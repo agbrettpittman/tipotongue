@@ -57,6 +57,7 @@ One device and no sync means the phone is the only copy, so backup is phase 1, n
 - Local photos (camera/gallery + crop)
 - Links (stored + tap to open)
 - Link phone contacts (numbers, call/text actions, contact photo as photo source, "Create phone contact")
+- Import from phone contacts (pick some or all)
 - Backup/export/restore, automatic backup folder
 - Signed APK via GitHub Actions
 - Unit tests for scheduler, fallback naming, migrations

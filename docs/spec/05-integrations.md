@@ -2,7 +2,7 @@
 
 ## Phone contacts
 
-Uses `expo-contacts` (`READ_CONTACTS` permission, requested the first time you tap "Link phone contact").
+Uses `expo-contacts` (`READ_CONTACTS` permission, requested the first time you link or import a contact).
 
 - **Link:** pick a contact from a searchable list. Store `phone_contact_id` (expo-contacts SDK 58 does not expose the Android lookup key).
 - **Shown from the contact:** phone numbers and emails, displayed read-only under Links with a "from Contacts" badge. They're **not copied**, so the phone contact stays the source of truth.
@@ -10,6 +10,7 @@ Uses `expo-contacts` (`READ_CONTACTS` permission, requested the first time you t
 - **Photo:** the phone contact can be the photo source (see below).
 - **Stale link:** if the ID no longer resolves, show "Contact link broken" with a Relink button. Automatic re-matching by name + phone is phase 2.
 - **Promote to phone contact:** when someone becomes a real friend, "Create phone contact" opens the system contact form pre-filled with the name and links, then links the result.
+- **Import:** Settings → Import → From phone contacts lists every contact not yet linked to anyone, with search, a checkbox per contact and "Select all" (all matching when searching). Each one picked becomes a person linked to that contact, with its name and photo. A display name that is only the contact's number or email counts as no name. Imports over 20 people ask first, since there's no bulk delete. People are saved in batches of 50, so an interrupted import keeps what it finished.
 - No writing to phone contacts beyond that form. The app never edits them silently.
 
 ## Social links

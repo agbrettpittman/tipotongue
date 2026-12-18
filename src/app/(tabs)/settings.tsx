@@ -107,6 +107,17 @@ export default function SettingsScreen() {
         </Card>
       </Section>
 
+      <Section title="Import">
+        <Card style={{ paddingHorizontal: 0, paddingVertical: 4, gap: 0 }}>
+          <Row
+            title="From phone contacts"
+            subtitle="Pick some or all; each is linked to its contact"
+            onPress={() => router.push('/settings/import-contacts')}
+            right={<T>›</T>}
+          />
+        </Card>
+      </Section>
+
       <Section title="Reminders">
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

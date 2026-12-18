@@ -82,6 +82,7 @@ export default function RootLayout() {
         <Stack.Screen name="person/[id]" options={{ title: '' }} />
         <Stack.Screen name="settings/fields" options={{ title: 'Fields' }} />
         <Stack.Screen name="settings/tags" options={{ title: 'Tags' }} />
+        <Stack.Screen name="settings/import-contacts" options={{ title: 'Import from Contacts' }} />
       </Stack>
     </>
   );

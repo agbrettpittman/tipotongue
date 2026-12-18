@@ -54,23 +54,42 @@ const EDITABLE: (keyof PersonInput)[] = [
 
 const blankToNull = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? null : v);
 
-export async function createPerson(input: PersonInput, tagIds: string[] = []): Promise<string> {
+async function insertPerson(input: PersonInput): Promise<string> {
   const id = uuidv7();
   const now = nowIso();
   const keys = EDITABLE.filter((k) => input[k] !== undefined);
   const cols = ['id', 'created_at', 'updated_at', ...keys];
   const values = [id, now, now, ...keys.map((k) => blankToNull(input[k]) as string | number | null)];
+  await db().runAsync(`INSERT INTO person (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, values);
+  return id;
+}
+
+export async function createPerson(input: PersonInput, tagIds: string[] = []): Promise<string> {
+  let id = '';
   await db().withTransactionAsync(async () => {
-    await db().runAsync(
-      `INSERT INTO person (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
-      values,
-    );
+    id = await insertPerson(input);
     for (const tagId of tagIds) {
       await db().runAsync('INSERT OR IGNORE INTO person_tag (person_id, tag_id) VALUES (?, ?)', id, tagId);
     }
   });
   emitDataChanged();
   return id;
+}
+
+/** One transaction and one change notification, for bulk imports. */
+export async function createPeople(inputs: PersonInput[]): Promise<void> {
+  if (inputs.length === 0) return;
+  await db().withTransactionAsync(async () => {
+    for (const input of inputs) await insertPerson(input);
+  });
+  emitDataChanged();
+}
+
+export async function linkedContactIds(): Promise<Set<string>> {
+  const rows = await db().getAllAsync<{ phone_contact_id: string }>(
+    'SELECT phone_contact_id FROM person WHERE phone_contact_id IS NOT NULL',
+  );
+  return new Set(rows.map((r) => r.phone_contact_id));
 }
 
 export async function updatePerson(id: string, patch: PersonInput): Promise<void> {

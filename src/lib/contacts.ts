@@ -1,7 +1,7 @@
 import { Contact, ContactField, requestPermissionsAsync } from 'expo-contacts';
 import { Linking } from 'react-native';
 
-import { updatePerson } from '@/db/people';
+import { createPeople, linkedContactIds, type PersonInput, updatePerson } from '@/db/people';
 import type { Link, Person } from '@/db/types';
 
 import { storePhoto } from './photos';
@@ -13,7 +13,14 @@ export type LinkedContactInfo = {
   image: string | null;
 };
 
+export type ImportableContact = {
+  id: string;
+  name: string | null;
+  detail: string | null;
+};
+
 const PHOTO_REFRESH_MS = 7 * 86_400_000;
+const IMPORT_CHUNK = 50;
 
 export async function ensureContactsPermission(): Promise<boolean> {
   const { granted } = await requestPermissionsAsync();
@@ -49,7 +56,8 @@ export async function pickAndLinkContact(person: Person): Promise<boolean> {
   if (!picked) return false;
   const info = await getContactInfo(picked.id);
   const patch: Parameters<typeof updatePerson>[1] = { phone_contact_id: picked.id };
-  if (!person.name?.trim() && info?.fullName) patch.name = info.fullName;
+  const name = info && contactName(info.fullName, info.phones, info.emails);
+  if (!person.name?.trim() && name) patch.name = name;
   if (info?.image && (person.photo_source === 'none' || !person.photo_path)) {
     patch.photo_path = await storePhoto(info.image, person.id, person.photo_path);
     patch.photo_source = 'phone_contact';
@@ -57,6 +65,80 @@ export async function pickAndLinkContact(person: Person): Promise<boolean> {
   }
   await updatePerson(person.id, patch);
   return true;
+}
+
+/** Android falls back to the number or email as a nameless contact's display name. */
+export function contactName(
+  fullName: string | null | undefined,
+  phones: { number?: string | null }[] = [],
+  emails: { address?: string | null }[] = [],
+): string | null {
+  const name = fullName?.trim();
+  if (!name) return null;
+  const fallbacks = [...phones.map((p) => p.number?.trim()), ...emails.map((e) => e.address?.trim())];
+  return fallbacks.includes(name) ? null : name;
+}
+
+/** Contacts not yet linked to anyone, sorted by name with nameless ones last. */
+export function importableContacts(all: ImportableContact[], linked: Set<string>): ImportableContact[] {
+  return all
+    .filter((c) => !linked.has(c.id))
+    .sort((a, b) => {
+      if (!a.name || !b.name) return a.name ? -1 : b.name ? 1 : 0;
+      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    });
+}
+
+export async function listImportableContacts(): Promise<ImportableContact[]> {
+  const [all, linked] = await Promise.all([
+    Contact.getAllDetails([ContactField.FULL_NAME, ContactField.PHONES, ContactField.EMAILS] as const),
+    linkedContactIds(),
+  ]);
+  return importableContacts(
+    all.map((c) => ({
+      id: c.id,
+      name: contactName(c.fullName, c.phones, c.emails),
+      detail: c.phones?.find((p) => p.number)?.number ?? c.emails?.find((e) => e.address)?.address ?? null,
+    })),
+    linked,
+  );
+}
+
+/**
+ * Creates a linked person for each contact, with its name and photo. Saves in chunks so a long
+ * import keeps what it finished. Skips contacts already linked or no longer on the phone.
+ */
+export async function importContacts(ids: string[], onProgress?: (done: number) => void): Promise<number> {
+  const linked = await linkedContactIds();
+  let pending: PersonInput[] = [];
+  let created = 0;
+  const flush = async () => {
+    await createPeople(pending);
+    created += pending.length;
+    pending = [];
+  };
+
+  for (const [i, id] of ids.entries()) {
+    const info = linked.has(id) ? null : await getContactInfo(id);
+    if (info) {
+      linked.add(id);
+      const input: PersonInput = { name: contactName(info.fullName, info.phones, info.emails), phone_contact_id: id };
+      if (info.image) {
+        try {
+          input.photo_path = await storePhoto(info.image, `contact-${id}`);
+          input.photo_source = 'phone_contact';
+          input.photo_refreshed_at = new Date().toISOString();
+        } catch {
+          // Import without the photo.
+        }
+      }
+      pending.push(input);
+      if (pending.length >= IMPORT_CHUNK) await flush();
+    }
+    onProgress?.(i + 1);
+  }
+  await flush();
+  return created;
 }
 
 export async function unlinkContact(person: Person): Promise<void> {

@@ -70,5 +70,6 @@ Phase 1.5 splits this page into tabs: **Details** (items 1–9) · **Threads** (
 - **Tags:** rename, recolor, merge, delete (removes the tag only; people are kept).
 - **Reminders:** digest time (default 9:00), default interval and variation for new rules.
 - **Backup & export:** see [06](06-build-and-roadmap.md#backup).
+- **Import from phone contacts:** see [05](05-integrations.md#phone-contacts).
 - **Import from Obsidian:** see [05](05-integrations.md#obsidian-import).
 - **Theme:** follow system / light / dark.

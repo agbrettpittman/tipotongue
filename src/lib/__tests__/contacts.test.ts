@@ -1,0 +1,98 @@
+import { contactName, importableContacts, importContacts } from '../contacts';
+
+const mockPhone: Record<string, { fullName?: string; image?: string; phones?: { number: string }[] }> = {};
+const mockCreated: Record<string, unknown>[][] = [];
+const mockLinked = new Set<string>();
+
+jest.mock('expo-contacts', () => ({
+  ContactField: { FULL_NAME: 'fullName', PHONES: 'phones', EMAILS: 'emails', IMAGE: 'image' },
+  Contact: class {
+    id: string;
+    constructor(id: string) {
+      this.id = id;
+    }
+    async getDetails() {
+      const c = mockPhone[this.id];
+      if (!c) throw new Error('missing');
+      return { phones: [], emails: [], ...c };
+    }
+  },
+}));
+jest.mock('../photos', () => ({
+  storePhoto: jest.fn(async (_uri: string, seed: string) => `file:///photos/${seed}.jpg`),
+}));
+jest.mock('@/db/people', () => ({
+  linkedContactIds: jest.fn(async () => new Set(mockLinked)),
+  createPeople: jest.fn(async (inputs: Record<string, unknown>[]) => {
+    if (inputs.length) mockCreated.push(inputs);
+  }),
+  updatePerson: jest.fn(),
+}));
+
+beforeEach(() => {
+  for (const k of Object.keys(mockPhone)) delete mockPhone[k];
+  mockCreated.length = 0;
+  mockLinked.clear();
+});
+
+test('importable contacts leave out linked ones and sort nameless last', () => {
+  const list = importableContacts(
+    [
+      { id: '1', name: null, detail: '555-0100' },
+      { id: '2', name: 'bea', detail: null },
+      { id: '3', name: 'Al', detail: null },
+      { id: '4', name: 'Cy', detail: null },
+    ],
+    new Set(['4']),
+  );
+  expect(list.map((c) => c.id)).toEqual(['3', '2', '1']);
+});
+
+test('importing creates linked people with names and contact photos', async () => {
+  mockPhone.a = { fullName: 'Ann Lee', image: 'content://a/photo' };
+  mockPhone.b = { fullName: 'Bo' };
+  const progress: number[] = [];
+
+  expect(await importContacts(['a', 'b'], (n) => progress.push(n))).toBe(2);
+  expect(mockCreated.flat()).toEqual([
+    {
+      name: 'Ann Lee',
+      phone_contact_id: 'a',
+      photo_path: 'file:///photos/contact-a.jpg',
+      photo_source: 'phone_contact',
+      photo_refreshed_at: expect.any(String),
+    },
+    { name: 'Bo', phone_contact_id: 'b' },
+  ]);
+  expect(progress).toEqual([1, 2]);
+});
+
+test('a display name that is only the number or email counts as no name', () => {
+  expect(contactName('555-0199', [{ number: '555-0199' }])).toBeNull();
+  expect(contactName('a@b.co', [], [{ address: 'a@b.co' }])).toBeNull();
+  expect(contactName('  Ann ', [{ number: '555-0100' }])).toBe('Ann');
+  expect(contactName('', [])).toBeNull();
+});
+
+test('nameless contacts import without a name', async () => {
+  mockPhone.n = { fullName: '555-0199', phones: [{ number: '555-0199' }] };
+  await importContacts(['n']);
+  expect(mockCreated.flat()).toEqual([{ name: null, phone_contact_id: 'n' }]);
+});
+
+test('importing skips linked, duplicate and deleted contacts', async () => {
+  mockPhone.a = { fullName: 'Ann' };
+  mockPhone.b = { fullName: 'Bo' };
+  mockLinked.add('a');
+
+  expect(await importContacts(['a', 'b', 'b', 'gone'])).toBe(1);
+  expect(mockCreated.flat().map((p) => p.phone_contact_id)).toEqual(['b']);
+});
+
+test('large imports save in chunks', async () => {
+  const ids = Array.from({ length: 120 }, (_, i) => `c${i}`);
+  for (const id of ids) mockPhone[id] = { fullName: id };
+
+  expect(await importContacts(ids)).toBe(120);
+  expect(mockCreated.map((chunk) => chunk.length)).toEqual([50, 50, 20]);
+});
