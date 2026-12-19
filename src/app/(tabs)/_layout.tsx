@@ -37,6 +37,7 @@ export default function TabsLayout() {
         name="due"
         options={{ title: 'Due', tabBarIcon: icon('⏰'), tabBarBadge: dueCount ? dueCount : undefined }}
       />
+      <Tabs.Screen name="web" options={{ title: 'Web', tabBarIcon: icon('🕸️') }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('⚙️') }} />
     </Tabs>
   );

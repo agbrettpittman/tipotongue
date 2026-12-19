@@ -62,6 +62,19 @@ export type FieldValueRow = FieldDef & { field_id: string; value: string };
 
 export type Tag = { id: string; name: string; color: string | null };
 
+export type RelationLabel = { id: string; name: string; pair_id: string | null };
+
+/** b is a's `b_label`, and a is b's `a_label`. A null `a_id` is the app's owner ("Me"). */
+export type Relationship = {
+  id: string;
+  a_id: string | null;
+  b_id: string;
+  a_label_id: string;
+  b_label_id: string;
+  note: string | null;
+  created_at: string;
+};
+
 export type Link = { id: string; person_id: string; kind: LinkKind; value: string; label: string | null };
 
 export const INTERACTION_KINDS = ['met', 'text', 'call', 'social', 'other'] as const;

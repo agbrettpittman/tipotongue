@@ -74,8 +74,27 @@ Groups such as "RLC", "Work", "Cruise 2025". Each person can have many tags. You
 | snoozed_until | TEXT NULL | |
 | active | INTEGER | Pause without losing settings |
 
-### `relationship` (phase 2)
-`(person_a, person_b, label)`, for example "Rachel Anderson ↔ Gavin Anderson: spouse". Shown on both people.
+### `relation_label` — words for relationships
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT PK | |
+| name | TEXT UNIQUE | Case-insensitive unique: "Friend", "Brother", "Girlfriend" |
+| pair_id | TEXT NULL FK | The label last used on the other side, suggested next time ("Girlfriend" → "Boyfriend"). Null means the same word |
+
+Ships with Friend, Partner, Spouse, Sibling, Parent ↔ Child, Relative, Coworker, Boss ↔ Employee, Roommate, Neighbor. You add more while adding a relationship.
+
+### `relationship`
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT PK | |
+| a_id | TEXT NULL FK | Null means you ("Me") |
+| b_id | TEXT FK | |
+| a_label_id | TEXT FK | What a is to b |
+| b_label_id | TEXT FK | What b is to a |
+| note | TEXT NULL | "Met at Josh's birthday" |
+| created_at | TEXT | |
+
+Each side has its own label, so "Ava is Liam's girlfriend, Liam is Ava's boyfriend" is one row. A relationship with you always stores you on the a side. Deleting a person or a label deletes its relationships.
 
 ## Why one field system
 

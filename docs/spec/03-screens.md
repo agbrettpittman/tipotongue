@@ -1,6 +1,6 @@
 # 03 — Screens
 
-Bottom navigation with three tabs: **People**, **Due**, **Settings**. A floating **+** button on People and Due opens quick-add.
+Bottom navigation with four tabs: **People**, **Due**, **Web**, **Settings**. A floating **+** button on People and Due opens quick-add.
 
 ## People (home)
 
@@ -38,13 +38,14 @@ Top to bottom:
 5. **Fields**, grouped by `section`. Only fields that have values are shown.
 6. **"Add details" row:** chips for each `suggested` field not yet filled (Hair, Eyes, Skin…). Tapping one adds it with the editor open.
 7. **+ Add field** (see below).
-8. **Links** (phone, email, socials).
-9. **Notes** (Markdown).
-10. **Timeline:** interactions, newest first, with "+ Add" at the top.
+8. **Relationships:** each row is the other person (or "Me") and what they are to this person: "Ava · Girlfriend". Tap to open them, long-press to edit or remove. **+ Add** picks a label for each side and one or more people at once, so "three friends of my brother" is one step. **Web** opens the Web tab centered on this person.
+9. **Links** (phone, email, socials).
+10. **Notes** (Markdown).
+11. **Timeline:** interactions, newest first, with "+ Add" at the top.
 
 Editing is inline: tap a value to edit, and it saves on blur. No separate edit mode.
 
-Phase 1.5 splits this page into tabs: **Details** (items 1–9) · **Threads** ([07](07-threads.md)) · **Timeline**.
+Phase 1.5 splits this page into tabs: **Details** (items 1–10) · **Threads** ([07](07-threads.md)) · **Timeline**.
 
 ### Adding a field from the contact page
 
@@ -64,10 +65,20 @@ Phase 1.5 splits this page into tabs: **Details** (items 1–9) · **Threads** (
 - Row actions: **Done** (logs a `counts_as_contact` interaction dated today and re-rolls the next date) · **Snooze** (1 day / 3 days / 1 week / pick a date) · open person.
 - Tapping the daily notification opens here.
 
+## Web
+
+How everyone connects to each other and to you.
+
+- You ("Me") and everyone with at least one relationship; **Everyone** also shows people with none. Archived people are left out.
+- Laid out once on open (force-directed: linked people pull together, everyone else pushes apart) and stays still.
+- Drag to pan, pinch to zoom, **Fit** to see everything.
+- Tap a person to highlight their connections, with each line labeled from their side. Labels only show when zoomed in far enough to read them; zoomed out, the card says "zoom in to see how". Tap again, or **Open**, to go to their page. Tap empty space to clear.
+
 ## Settings
 
 - **Fields:** list of all field definitions. Rename, change section, reorder, archive. You can change the type only between compatible types (text ↔ long_text, choice → multi_choice).
 - **Tags:** rename, recolor, merge, delete (removes the tag only; people are kept).
+- **Relationship labels:** rename, merge, delete (also deletes the relationships that use it).
 - **Reminders:** digest time (default 9:00), default interval and variation for new rules.
 - **Backup & export:** see [06](06-build-and-roadmap.md#backup).
 - **Import from phone contacts:** see [05](05-integrations.md#phone-contacts).

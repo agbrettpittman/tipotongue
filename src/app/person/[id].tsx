@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { listFieldDefs } from '@/db/fields';
 import { deleteInteraction, deletePerson, getPersonDetail, updatePerson } from '@/db/people';
 import { snoozeRule } from '@/db/reminders';
+import { listRelations, type Relation } from '@/db/relationships';
 import { listTags } from '@/db/tags';
 import type { FieldDef, Interaction, Link } from '@/db/types';
 import {
@@ -25,6 +26,7 @@ import { deletePhoto, pickPhoto, storePhoto } from '@/lib/photos';
 import { describeRule, dueBucket, effectiveDue } from '@/lib/reminders';
 import { FieldEditor } from '@/person/FieldEditor';
 import { FieldPickerSheet } from '@/person/FieldPickerSheet';
+import { AddRelationshipSheet, EditRelationshipSheet, relationTitle } from '@/person/RelationshipSheets';
 import { LinkSheet, LogContactSheet, ReminderSheet, TagSheet } from '@/person/Sheets';
 import { Avatar, Button, Card, Chip, ChipRow, Input, Row, Section, T } from '@/ui/components';
 import { pickDate } from '@/ui/pickers';
@@ -33,7 +35,7 @@ import { useAutosave } from '@/ui/useAutosave';
 import { useData } from '@/ui/useData';
 import { useKeyboardHeight } from '@/ui/useKeyboardHeight';
 
-type SheetName = 'log' | 'reminder' | 'link' | 'tags' | 'field' | null;
+type SheetName = 'log' | 'reminder' | 'link' | 'tags' | 'field' | 'relationship' | null;
 
 function InlineText({
   value,
@@ -72,6 +74,7 @@ export default function PersonScreen() {
   const today = todayISO();
   const [sheet, setSheet] = useState<SheetName>(null);
   const [editingLink, setEditingLink] = useState<Link | null>(null);
+  const [editingRelation, setEditingRelation] = useState<Relation | null>(null);
   const [pendingFields, setPendingFields] = useState<string[]>([]);
   const [focusField, setFocusField] = useState<string | null>(null);
   const [contactLookup, setContactLookup] = useState<{ id: string; info: LinkedContactInfo | null } | null>(null);
@@ -79,6 +82,7 @@ export default function PersonScreen() {
   const { data: detail } = useData(() => getPersonDetail(id), [id]);
   const { data: defs } = useData(() => listFieldDefs(true), []);
   const { data: allTags } = useData(listTags, []);
+  const { data: relations } = useData(() => listRelations(id), [id]);
 
   const person = detail?.person;
 
@@ -349,6 +353,47 @@ export default function PersonScreen() {
           </ChipRow>
         </Section>
 
+        <Section
+          title="Relationships"
+          right={
+            <View style={{ flexDirection: 'row' }}>
+              {relations?.length ? (
+                <Button
+                  title="Web"
+                  kind="ghost"
+                  small
+                  onPress={() => router.navigate({ pathname: '/web', params: { focus: person.id } })}
+                />
+              ) : null}
+              <Button title="+ Add" kind="ghost" small onPress={() => setSheet('relationship')} />
+            </View>
+          }
+        >
+          {!relations?.length ? (
+            <T variant="muted">Family, friends, partners, coworkers, including you.</T>
+          ) : (
+            <Card style={{ paddingHorizontal: 0, paddingVertical: 4, gap: 0 }}>
+              {relations.map((r) => (
+                <Row
+                  key={r.id}
+                  left={
+                    <Avatar
+                      name={r.other_id ? r.other_name : 'Me'}
+                      path={r.other_photo_path}
+                      seed={r.other_id ?? 'me'}
+                      size={36}
+                    />
+                  }
+                  title={relationTitle(r)}
+                  subtitle={[r.other_label, r.note].filter(Boolean).join(' · ')}
+                  onPress={r.other_id ? () => router.push(`/person/${r.other_id}`) : () => setEditingRelation(r)}
+                  onLongPress={() => setEditingRelation(r)}
+                />
+              ))}
+            </Card>
+          )}
+        </Section>
+
         <Section title="Phone contact">
           <Card>
             {person.phone_contact_id ? (
@@ -459,6 +504,18 @@ export default function PersonScreen() {
 
       <LogContactSheet personId={person.id} visible={sheet === 'log'} onClose={() => setSheet(null)} />
       <ReminderSheet personId={person.id} rule={rule} visible={sheet === 'reminder'} onClose={() => setSheet(null)} />
+      <AddRelationshipSheet
+        personId={person.id}
+        personTitle={title}
+        visible={sheet === 'relationship'}
+        onClose={() => setSheet(null)}
+      />
+      <EditRelationshipSheet
+        personId={person.id}
+        personTitle={title}
+        relation={editingRelation}
+        onClose={() => setEditingRelation(null)}
+      />
       <LinkSheet personId={person.id} link={editingLink} visible={sheet === 'link'} onClose={() => setSheet(null)} />
       <TagSheet personId={person.id} current={tags} allTags={allTags ?? []} visible={sheet === 'tags'} onClose={() => setSheet(null)} />
       <FieldPickerSheet

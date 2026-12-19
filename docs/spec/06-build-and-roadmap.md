@@ -58,6 +58,7 @@ One device and no sync means the phone is the only copy, so backup is phase 1, n
 - Links (stored + tap to open)
 - Link phone contacts (numbers, call/text actions, contact photo as photo source, "Create phone contact")
 - Import from phone contacts (pick some or all)
+- Relationships between people and you, with custom labels and a Web view
 - Backup/export/restore, automatic backup folder
 - Signed APK via GitHub Actions
 - Unit tests for scheduler, fallback naming, migrations
@@ -68,7 +69,6 @@ One device and no sync means the phone is the only copy, so backup is phase 1, n
 ### Phase 2 — Connected
 - Obsidian importer
 - Android share target ("Add link to person")
-- Relationships between people
 - One-off and yearly reminders (birthdays)
 
 ### Phase 3 — Nice-to-haves

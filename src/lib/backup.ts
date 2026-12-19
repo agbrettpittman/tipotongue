@@ -14,7 +14,19 @@ const KEEP = 14;
 const AUTO_INTERVAL_MS = 24 * 3_600_000;
 
 // Child tables last so restore can insert in this order and delete in reverse.
-const TABLES = ['person', 'field_def', 'tag', 'field_value', 'person_tag', 'link', 'interaction', 'reminder_rule', 'setting'];
+const TABLES = [
+  'person',
+  'field_def',
+  'tag',
+  'relation_label',
+  'field_value',
+  'person_tag',
+  'link',
+  'interaction',
+  'reminder_rule',
+  'relationship',
+  'setting',
+];
 // Device-specific settings that shouldn't travel with a backup.
 const LOCAL_SETTINGS = ['backup_dir_uri', 'last_backup_at', 'notifications_asked'];
 
@@ -177,7 +189,11 @@ export async function restoreBackup(backup: BackupFile): Promise<void> {
 
   const database = db();
   await database.withTransactionAsync(async () => {
+    // relation_label.pair_id can point at a label inserted after it.
+    await database.execAsync('PRAGMA defer_foreign_keys = ON');
     for (const table of [...TABLES].reverse()) {
+      // A backup from before a table existed keeps what's here (e.g. the starter relationship labels).
+      if (!backup.tables[table]) continue;
       if (table === 'setting') {
         await database.runAsync(
           `DELETE FROM setting WHERE key NOT IN (${LOCAL_SETTINGS.map(() => '?').join(', ')})`,

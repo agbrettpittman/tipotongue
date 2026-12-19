@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Linking, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -9,7 +9,7 @@ import {
   importContacts,
   listImportableContacts,
 } from '@/lib/contacts';
-import { Button, Empty, Input, Row, T } from '@/ui/components';
+import { Button, Check, Empty, Input, Row, T } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
 import { useKeyboardHeight } from '@/ui/useKeyboardHeight';
@@ -18,26 +18,6 @@ import { useKeyboardHeight } from '@/ui/useKeyboardHeight';
 const CONFIRM_OVER = 20;
 
 const plural = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
-
-function Check({ on }: { on: boolean }) {
-  const c = useTheme();
-  return (
-    <View
-      style={{
-        width: 24,
-        height: 24,
-        borderRadius: 6,
-        borderWidth: 2,
-        borderColor: on ? c.primary : c.muted,
-        backgroundColor: on ? c.primary : 'transparent',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      {on ? <Text style={{ color: c.primaryText, fontWeight: '700', fontSize: 15, lineHeight: 18 }}>✓</Text> : null}
-    </View>
-  );
-}
 
 type Loaded = { contacts: ImportableContact[] } | { denied: true } | { error: string };
 

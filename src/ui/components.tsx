@@ -329,3 +329,23 @@ export function Divider() {
   const c = useTheme();
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginLeft: 72 }} />;
 }
+
+export function Check({ on }: { on: boolean }) {
+  const c = useTheme();
+  return (
+    <View
+      style={{
+        width: 24,
+        height: 24,
+        borderRadius: 6,
+        borderWidth: 2,
+        borderColor: on ? c.primary : c.muted,
+        backgroundColor: on ? c.primary : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {on ? <Text style={{ color: c.primaryText, fontWeight: '700', fontSize: 15, lineHeight: 18 }}>✓</Text> : null}
+    </View>
+  );
+}

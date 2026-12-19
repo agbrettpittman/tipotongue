@@ -32,6 +32,29 @@ const seedSql = SEED_FIELDS.map(
      VALUES (${esc(id)}, ${esc(name)}, ${esc(type)}, ${options ? esc(JSON.stringify(options)) : 'NULL'}, ${esc(section)}, ${i}, 1, 0);`,
 ).join('\n');
 
+// [id, name, pair id]; a label with no pair defaults to itself on the other side.
+const SEED_LABELS: [string, string, string?][] = [
+  ['rl-friend', 'Friend'],
+  ['rl-partner', 'Partner'],
+  ['rl-spouse', 'Spouse'],
+  ['rl-sibling', 'Sibling'],
+  ['rl-parent', 'Parent', 'rl-child'],
+  ['rl-child', 'Child', 'rl-parent'],
+  ['rl-relative', 'Relative'],
+  ['rl-coworker', 'Coworker'],
+  ['rl-boss', 'Boss', 'rl-employee'],
+  ['rl-employee', 'Employee', 'rl-boss'],
+  ['rl-roommate', 'Roommate'],
+  ['rl-neighbor', 'Neighbor'],
+];
+
+const seedLabelsSql = [
+  ...SEED_LABELS.map(([id, name]) => `INSERT INTO relation_label (id, name) VALUES (${esc(id)}, ${esc(name)});`),
+  ...SEED_LABELS.filter(([, , pair]) => pair).map(
+    ([id, , pair]) => `UPDATE relation_label SET pair_id = ${esc(pair!)} WHERE id = ${esc(id)};`,
+  ),
+].join('\n');
+
 /** Ordered; never edit one that has shipped. Index + 1 = user_version after it runs. */
 export const MIGRATIONS: string[] = [
   `
@@ -123,6 +146,31 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX idx_interaction_person ON interaction(person_id, on_date);
 
   ${seedSql}
+  `,
+  `
+  CREATE TABLE relation_label (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    pair_id TEXT REFERENCES relation_label(id) ON DELETE SET NULL
+  );
+
+  CREATE TABLE relationship (
+    id TEXT PRIMARY KEY NOT NULL,
+    a_id TEXT REFERENCES person(id) ON DELETE CASCADE,
+    b_id TEXT NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+    a_label_id TEXT NOT NULL REFERENCES relation_label(id) ON DELETE CASCADE,
+    b_label_id TEXT NOT NULL REFERENCES relation_label(id) ON DELETE CASCADE,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    CHECK (a_id IS NULL OR a_id <> b_id)
+  );
+
+  CREATE INDEX idx_relationship_a ON relationship(a_id);
+  CREATE INDEX idx_relationship_b ON relationship(b_id);
+  CREATE INDEX idx_relationship_a_label ON relationship(a_label_id);
+  CREATE INDEX idx_relationship_b_label ON relationship(b_label_id);
+
+  ${seedLabelsSql}
   `,
 ];
 

@@ -1,7 +1,8 @@
-import { autoBackupIfDue, writeBackupToFolder } from '../backup';
+import { autoBackupIfDue, type BackupFile, restoreBackup, writeBackupToFolder } from '../backup';
 
 const mockFolder: string[] = [];
 let mockWrites = 0;
+const mockSql: string[] = [];
 const mockSettings: Record<string, string | null> = {};
 
 jest.mock('expo-file-system', () => {
@@ -20,6 +21,7 @@ jest.mock('expo-file-system', () => {
     delete() {
       mockFolder.splice(mockFolder.indexOf(this.name), 1);
     }
+    create() {}
   }
   class Directory {
     list() {
@@ -35,10 +37,17 @@ jest.mock('expo-file-system', () => {
   return { File, Directory, Paths: { cache: 'cache' } };
 });
 jest.mock('expo-sharing', () => ({}));
-jest.mock('../photos', () => ({ photosDir: jest.fn() }));
+jest.mock('../photos', () => ({ photosDir: () => ({ list: () => [] }) }));
 jest.mock('@/db/migrations', () => ({ MIGRATIONS: [1] }));
 jest.mock('@/db/client', () => ({
-  db: () => ({ getAllAsync: jest.fn(async () => []) }),
+  db: () => ({
+    getAllAsync: jest.fn(async () => []),
+    execAsync: jest.fn(async () => {}),
+    runAsync: jest.fn(async (sql: string) => {
+      mockSql.push(sql);
+    }),
+    withTransactionAsync: (fn: () => Promise<void>) => fn(),
+  }),
 }));
 jest.mock('@/db/settings', () => ({
   getSettings: jest.fn(async () => ({ ...mockSettings })),
@@ -50,6 +59,7 @@ jest.mock('@/db/settings', () => ({
 beforeEach(() => {
   mockFolder.length = 0;
   mockWrites = 0;
+  mockSql.length = 0;
   for (const k of Object.keys(mockSettings)) delete mockSettings[k];
   mockSettings.backup_dir_uri = 'content://folder';
 });
@@ -68,4 +78,20 @@ test('overlapping automatic backups write once', async () => {
   expect(mockWrites).toBe(1);
   await autoBackupIfDue();
   expect(mockWrites).toBe(1);
+});
+
+test('restoring a backup from before a table existed leaves that table alone', async () => {
+  delete mockSettings.backup_dir_uri;
+  const v1Tables = ['person', 'field_def', 'tag', 'field_value', 'person_tag', 'link', 'interaction', 'reminder_rule', 'setting'];
+  const old: BackupFile = {
+    format: 'tipotongue-backup',
+    version: 1,
+    schema_version: 1,
+    exported_at: '',
+    photos: {},
+    tables: Object.fromEntries(v1Tables.map((t) => [t, []])),
+  };
+  await restoreBackup(old);
+  expect(mockSql).toContain('DELETE FROM person');
+  expect(mockSql.some((q) => q.includes('relation_label') || q.includes('relationship'))).toBe(false);
 });
