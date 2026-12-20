@@ -6,11 +6,13 @@ import { listFieldDefs } from '@/db/fields';
 import { type ListSort, listPeople, logContactToday, updatePerson } from '@/db/people';
 import { getSetting } from '@/db/settings';
 import { listTags } from '@/db/tags';
+import { pickerCircles } from '@/lib/circles';
 import type { PersonListRow } from '@/db/types';
 import { todayISO } from '@/lib/dates';
 import { displayTitle } from '@/lib/display';
 import { type FieldInfo, listTitles, parseSubtitleConfig } from '@/lib/subtitle';
 import { dueBucket, effectiveDue } from '@/lib/reminders';
+import { CircleSearch } from '@/ui/CircleSearch';
 import { Avatar, Button, Chip, ChipRow, Divider, Empty, Fab, Input, Row, T } from '@/ui/components';
 import { confirmDeletePeople } from '@/ui/confirmDelete';
 import { showMenu } from '@/ui/menu';
@@ -45,6 +47,7 @@ export default function PeopleScreen() {
   const today = todayISO();
 
   const { data: tags } = useData(listTags, []);
+  const circlePicker = pickerCircles(tags ?? [], tagId ? [tagId] : []);
   const { data: subtitle } = useData(async () => {
     const config = parseSubtitleConfig(await getSetting('subtitle_config'));
     const defs = await listFieldDefs(true);
@@ -138,9 +141,15 @@ export default function PeopleScreen() {
           {FILTERS.map((f) => (
             <Chip key={f.key} label={f.label} active={filters.has(f.key)} onPress={() => toggleFilter(f.key)} />
           ))}
-          {tags?.map((t) => (
+          {circlePicker.shown.map((t) => (
             <Chip key={t.id} label={t.name} active={tagId === t.id} onPress={() => setTagId(tagId === t.id ? null : t.id)} />
           ))}
+          <CircleSearch
+            circles={tags ?? []}
+            selected={tagId ? [tagId] : []}
+            hidden={circlePicker.hidden}
+            onPick={(id) => setTagId(tagId === id ? null : id)}
+          />
         </ChipRow>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 6 }}>

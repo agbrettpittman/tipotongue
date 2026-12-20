@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { Alert, ScrollView, Switch, View } from 'react-native';
 
-import { deleteTag, listTags, mergeTag, renameTag, type TagWithCount } from '@/db/tags';
+import { deleteTag, listTags, mergeTag, renameTag, setTagActive, setTagSuggested, type TagWithCount } from '@/db/tags';
 import { Button, Card, Chip, ChipRow, Empty, Input, Row, Sheet, T } from '@/ui/components';
 import { useData } from '@/ui/useData';
 
 function TagEditSheet({ tag, all, onClose }: { tag: TagWithCount; all: TagWithCount[]; onClose: () => void }) {
   const [name, setName] = useState(tag.name);
+  const [active, setActive] = useState(!!tag.active);
+  const [suggested, setSuggested] = useState(!!tag.suggested);
   const others = all.filter((t) => t.id !== tag.id);
 
   const save = async () => {
@@ -29,6 +31,33 @@ function TagEditSheet({ tag, all, onClose }: { tag: TagWithCount; all: TagWithCo
     <Sheet visible onClose={onClose} title={tag.name}>
       <Input label="Name" value={name} onChangeText={setName} />
       <Button title="Save" onPress={save} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Switch
+          value={active}
+          onValueChange={(v) => {
+            setActive(v);
+            if (!v) setSuggested(false);
+            setTagActive(tag.id, v);
+          }}
+        />
+        <View style={{ flex: 1 }}>
+          <T>Active</T>
+          <T variant="small">Off for a circle you’re no longer part of, like an old church or high school. It stays on people’s pages.</T>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Switch
+          value={suggested}
+          onValueChange={(v) => {
+            setSuggested(v);
+            setTagSuggested(tag.id, v);
+          }}
+        />
+        <View style={{ flex: 1 }}>
+          <T>Suggested</T>
+          <T variant="small">Shown as a chip when picking circles. Otherwise it’s found with 🔍 Search.</T>
+        </View>
+      </View>
       {tag.count ? (
         <Button
           title="See how they’re connected"
@@ -86,7 +115,9 @@ export default function TagsScreen() {
             <Row
               key={t.id}
               title={t.name}
-              subtitle={`${t.count} ${t.count === 1 ? 'person' : 'people'}`}
+              subtitle={[`${t.count} ${t.count === 1 ? 'person' : 'people'}`, !t.active ? 'inactive' : !t.suggested ? 'not suggested' : null]
+                .filter(Boolean)
+                .join(' · ')}
               onPress={() => setEditing(t)}
             />
           ))}

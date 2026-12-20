@@ -4,8 +4,10 @@ import { type GestureResponderEvent, PanResponder, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Image as SvgImage, Line, Text as SvgText, type TextProps } from 'react-native-svg';
 
 import { getGraph, type GraphData } from '@/db/relationships';
+import { pickerCircles } from '@/lib/circles';
 import { displayTitle, initials } from '@/lib/display';
 import { fitView, layoutGraph, pickSubgraph, type Point } from '@/lib/graphLayout';
+import { CircleSearch } from '@/ui/CircleSearch';
 import { Button, Card, Chip, ChipRow, Empty, T } from '@/ui/components';
 import { colorFor, useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
@@ -93,6 +95,7 @@ export default function WebScreen() {
     () => (data ? buildGraph(data, showAll, circle?.id ?? null) : null),
     [data, showAll, circle],
   );
+  const circlePicker = pickerCircles(data?.circles ?? [], circleId ? [circleId] : []);
   const byId = useMemo(() => new Map(graph?.nodes.map((n) => [n.id, n]) ?? []), [graph]);
   const focusId = focus && byId.has(focus) ? focus : byId.has(ME) ? ME : null;
 
@@ -336,7 +339,7 @@ export default function WebScreen() {
         {data?.circles.length ? (
           <ChipRow scroll>
             <Chip label="All" active={!circle} onPress={() => setCirclePick({ param: circleParam, id: null })} />
-            {data.circles.map((x) => (
+            {circlePicker.shown.map((x) => (
               <Chip
                 key={x.id}
                 label={x.name}
@@ -344,6 +347,12 @@ export default function WebScreen() {
                 onPress={() => setCirclePick({ param: circleParam, id: circle?.id === x.id ? null : x.id })}
               />
             ))}
+            <CircleSearch
+              circles={data.circles.map((x) => ({ ...x, count: x.members.size }))}
+              selected={circle ? [circle.id] : []}
+              hidden={circlePicker.hidden}
+              onPick={(id) => setCirclePick({ param: circleParam, id: circle?.id === id ? null : id })}
+            />
           </ChipRow>
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 12 }}>

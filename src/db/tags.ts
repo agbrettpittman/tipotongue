@@ -1,3 +1,5 @@
+import { planCircleLog } from '@/lib/circles';
+import { todayISO } from '@/lib/dates';
 import { emitDataChanged } from '@/lib/events';
 import { uuidv7 } from '@/lib/uuid';
 
@@ -18,14 +20,43 @@ export async function getOrCreateTag(name: string): Promise<Tag> {
   const trimmed = name.trim();
   const existing = await db().getFirstAsync<Tag>('SELECT * FROM tag WHERE name = ? COLLATE NOCASE', trimmed);
   if (existing) return existing;
-  const tag: Tag = { id: uuidv7(), name: trimmed, color: null };
+  const tag: Tag = { id: uuidv7(), name: trimmed, color: null, active: 1, suggested: 1 };
   await db().runAsync('INSERT INTO tag (id, name, color) VALUES (?, ?, ?)', tag.id, tag.name, tag.color);
   emitDataChanged();
   return tag;
 }
 
+/** Saves someone's circles and logs who joined or left on their timeline (not counted as contact). */
 export async function setPersonTags(personId: string, circles: { id: string; role?: string | null }[]): Promise<void> {
+  const today = todayISO();
   await db().withTransactionAsync(async () => {
+    const before = await db().getAllAsync<{ id: string; name: string }>(
+      'SELECT t.id, t.name FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = ?',
+      personId,
+    );
+    const ids = circles.map((c) => c.id);
+    const after = ids.length
+      ? await db().getAllAsync<{ id: string; name: string }>(
+          `SELECT id, name FROM tag WHERE id IN (${ids.map(() => '?').join(', ')})`,
+          ...ids,
+        )
+      : [];
+    const todayEntries = await db().getAllAsync<{ id: string; note: string | null }>(
+      "SELECT id, note FROM interaction WHERE person_id = ? AND kind = 'circle' AND on_date = ?",
+      personId,
+      today,
+    );
+    const log = planCircleLog(before, after, todayEntries);
+    for (const id of log.remove) await db().runAsync('DELETE FROM interaction WHERE id = ?', id);
+    for (const note of log.add) {
+      await db().runAsync(
+        "INSERT INTO interaction (id, person_id, on_date, kind, note, counts_as_contact) VALUES (?, ?, ?, 'circle', ?, 0)",
+        uuidv7(),
+        personId,
+        today,
+        note,
+      );
+    }
     await db().runAsync('DELETE FROM person_tag WHERE person_id = ?', personId);
     for (const { id, role } of circles) {
       await db().runAsync(
@@ -36,6 +67,20 @@ export async function setPersonTags(personId: string, circles: { id: string; rol
       );
     }
   });
+  emitDataChanged();
+}
+
+/** Turning a circle inactive also stops suggesting it; turning it back on leaves that alone. */
+export async function setTagActive(id: string, active: boolean): Promise<void> {
+  await db().runAsync(
+    active ? 'UPDATE tag SET active = 1 WHERE id = ?' : 'UPDATE tag SET active = 0, suggested = 0 WHERE id = ?',
+    id,
+  );
+  emitDataChanged();
+}
+
+export async function setTagSuggested(id: string, suggested: boolean): Promise<void> {
+  await db().runAsync('UPDATE tag SET suggested = ? WHERE id = ?', suggested ? 1 : 0, id);
   emitDataChanged();
 }
 

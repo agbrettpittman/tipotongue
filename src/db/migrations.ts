@@ -175,6 +175,10 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE person_tag ADD COLUMN role TEXT;
   `,
+  `
+  ALTER TABLE tag ADD COLUMN active INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE tag ADD COLUMN suggested INTEGER NOT NULL DEFAULT 1;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

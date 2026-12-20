@@ -62,6 +62,7 @@ One device and no sync means the phone is the only copy, so backup is phase 1, n
 - Bulk delete from search results; nameless phone contacts hidden on import
 - Update check against GitHub releases, with a download link
 - Circles (renamed from tags) with a per-circle Web view; roles within a circle (Pastor, Owner); configurable People list subtitle; delete from phone contacts too
+- Inactive and suggested circles, a searchable circle list in pickers, and automatic "Joined / Left" timeline entries
 - Person page opens in a read-only View with an Edit mode; push name, numbers and emails to the linked phone contact
 - Backup/export/restore, automatic backup folder
 - Signed APK via GitHub Actions

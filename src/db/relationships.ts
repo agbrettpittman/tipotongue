@@ -177,7 +177,7 @@ export type GraphData = {
   relationships: Relationship[];
   labels: Map<string, string>;
   /** `roles` maps a member to what they are in the circle ("Pastor"). */
-  circles: { id: string; name: string; members: Set<string>; roles: Map<string, string> }[];
+  circles: { id: string; name: string; active: number; suggested: number; members: Set<string>; roles: Map<string, string> }[];
 };
 
 /** Non-archived people and the relationships between them (and Me). */
@@ -192,15 +192,15 @@ export async function getGraph(): Promise<GraphData> {
        WHERE r.a_id IS NULL OR a.archived = 0`,
     ),
     db().getAllAsync<RelationLabel>('SELECT * FROM relation_label'),
-    db().getAllAsync<{ id: string; name: string; person_id: string; role: string | null }>(
-      `SELECT t.id, t.name, pt.person_id, pt.role FROM tag t
+    db().getAllAsync<{ id: string; name: string; active: number; suggested: number; person_id: string; role: string | null }>(
+      `SELECT t.id, t.name, t.active, t.suggested, pt.person_id, pt.role FROM tag t
        JOIN person_tag pt ON pt.tag_id = t.id JOIN person p ON p.id = pt.person_id AND p.archived = 0
        ORDER BY t.name COLLATE NOCASE`,
     ),
   ]);
   const circles = new Map<string, GraphData['circles'][number]>();
   for (const m of memberships) {
-    const circle = circles.get(m.id) ?? { id: m.id, name: m.name, members: new Set<string>(), roles: new Map() };
+    const circle = circles.get(m.id) ?? { id: m.id, name: m.name, active: m.active, suggested: m.suggested, members: new Set<string>(), roles: new Map() };
     circle.members.add(m.person_id);
     if (m.role?.trim()) circle.roles.set(m.person_id, m.role.trim());
     circles.set(m.id, circle);

@@ -120,7 +120,13 @@ export function Chip({
 export function ChipRow({ children, scroll }: { children: ReactNode; scroll?: boolean }) {
   if (scroll) {
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+      // "handled": a sheet opened from a chip (circle search) gets its taps while the keyboard is up.
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
+      >
         {children}
       </ScrollView>
     );

@@ -43,7 +43,7 @@ SQLite via `expo-sqlite`. IDs are UUIDv7, so they sort by creation time and stay
 | PK | (person_id, field_id) | One value per field per person |
 
 ### `tag` and `person_tag` (shown as "circles")
-Groups such as "RLC", "Work", "Cruise 2025". Each person can have many. The app calls them circles; the tables keep the old name so backups stay compatible. `person_tag.role` (optional text) is what the person is in that circle, e.g. "Pastor" or "Owner". Your Obsidian subfolders map directly to tags.
+Groups such as "RLC", "Work", "Cruise 2025". Each person can have many. The app calls them circles; the tables keep the old name so backups stay compatible. `person_tag.role` (optional text) is what the person is in that circle, e.g. "Pastor" or "Owner". `tag.active` (default 1) is off for circles you're no longer part of (an old church, high school): they stay on people's pages. `tag.suggested` (default 1) shows the circle as a chip in pickers; otherwise it's found with 🔍 Search. Turning a circle inactive also turns suggested off. Your Obsidian subfolders map directly to tags.
 
 ### `link`
 | Column | Type | Notes |
@@ -58,7 +58,7 @@ Groups such as "RLC", "Work", "Cruise 2025". Each person can have many. The app 
 |---|---|---|
 | id, person_id | | |
 | on_date | TEXT | Date |
-| kind | TEXT | `met` \| `text` \| `call` \| `social` \| `other` |
+| kind | TEXT | `met` \| `text` \| `call` \| `social` \| `other` \| `circle` (logged automatically: "Joined Church", "Left Gym"; never counts as contact) |
 | note | TEXT NULL | "Came again on Father's Day" |
 | counts_as_contact | INTEGER | Default 1; resets the reminder timer |
 

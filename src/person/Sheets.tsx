@@ -10,6 +10,8 @@ import { formatDate, formatShort, type ISODate, todayISO } from '@/lib/dates';
 import { LINK_KINDS, LINK_LABELS, type LinkKind } from '@/lib/links';
 import { ensureNotificationPermission } from '@/lib/notifications';
 import { describeRule, effectiveDue, INTERVAL_UNITS, type IntervalUnit, maxJitter } from '@/lib/reminders';
+import { pickerCircles } from '@/lib/circles';
+import { CircleSearch } from '@/ui/CircleSearch';
 import { Button, Chip, ChipRow, Input, Sheet, T } from '@/ui/components';
 import { pickDate } from '@/ui/pickers';
 
@@ -19,6 +21,7 @@ const KIND_LABELS: Record<InteractionKind, string> = {
   call: 'Call',
   social: 'Social',
   other: 'Other',
+  circle: 'Circle',
 };
 
 type SheetProps = { visible: boolean; onClose: () => void };
@@ -245,6 +248,8 @@ function TagForm({
     Object.fromEntries(current.map((t) => [t.id, t.role ?? ''])),
   );
   const [text, setText] = useState('');
+  // Circles they started in stay visible after unticking, so an inactive one can be ticked back.
+  const picker = pickerCircles(allTags, [...selected, ...current.map((t) => t.id)]);
 
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
@@ -266,9 +271,10 @@ function TagForm({
   return (
     <>
       <ChipRow>
-        {allTags.map((t) => (
+        {picker.shown.map((t) => (
           <Chip key={t.id} label={t.name} active={selected.includes(t.id)} onPress={() => toggle(t.id)} />
         ))}
+        <CircleSearch circles={allTags} selected={selected} hidden={picker.hidden} multi onPick={toggle} />
       </ChipRow>
       {selected.length ? <T variant="small">Their role, if they have one (optional)</T> : null}
       {allTags

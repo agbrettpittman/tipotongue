@@ -104,7 +104,7 @@ export type DueRow = ReminderRule & {
 export async function listActiveRules(): Promise<DueRow[]> {
   return db().getAllAsync<DueRow>(
     `SELECT r.*, p.name, p.description, p.met_on, p.met_on_approx, p.met_place, p.photo_path, p.created_at,
-       (SELECT t.name FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id ORDER BY t.name LIMIT 1) AS first_tag
+       (SELECT t.name FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id ORDER BY t.active DESC, t.name LIMIT 1) AS first_tag
      FROM reminder_rule r JOIN person p ON p.id = r.person_id
      WHERE r.active = 1 AND p.archived = 0`,
   );

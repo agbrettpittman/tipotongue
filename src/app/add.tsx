@@ -6,9 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createPerson, updatePerson } from '@/db/people';
 import { getSettings, setSetting } from '@/db/settings';
 import { getOrCreateTag, listTags } from '@/db/tags';
+import { pickerCircles } from '@/lib/circles';
 import { formatShort, type ISODate, todayISO } from '@/lib/dates';
 import { currentPlace } from '@/lib/location';
 import { pickPhoto, storePhoto } from '@/lib/photos';
+import { CircleSearch } from '@/ui/CircleSearch';
 import { Avatar, Button, Chip, ChipRow, Input, T } from '@/ui/components';
 import { pickDate } from '@/ui/pickers';
 import { useTheme } from '@/ui/theme';
@@ -28,6 +30,7 @@ export default function AddPerson() {
   const [saving, setSaving] = useState(false);
 
   const { data: tags } = useData(listTags, []);
+  const circlePicker = pickerCircles(tags ?? [], tagIds);
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
@@ -144,9 +147,10 @@ export default function AddPerson() {
         <View style={{ gap: 8 }}>
           <T variant="muted">Circles</T>
           <ChipRow>
-            {tags?.map((t) => (
+            {circlePicker.shown.map((t) => (
               <Chip key={t.id} label={t.name} active={tagIds.includes(t.id)} onPress={() => toggleTag(t.id)} />
             ))}
+            <CircleSearch circles={tags ?? []} selected={tagIds} hidden={circlePicker.hidden} multi onPick={toggleTag} />
           </ChipRow>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             <View style={{ flex: 1 }}>

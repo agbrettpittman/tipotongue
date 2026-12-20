@@ -60,7 +60,11 @@ export type FieldDef = {
 
 export type FieldValueRow = FieldDef & { field_id: string; value: string };
 
-export type Tag = { id: string; name: string; color: string | null };
+/**
+ * A circle. Inactive ones (an old church, high school) are ones you're no longer part of.
+ * Suggested ones show as chips in pickers; the rest are found through search.
+ */
+export type Tag = { id: string; name: string; color: string | null; active: number; suggested: number };
 
 /** A person's circle, with what they are there ("Pastor"). */
 export type PersonCircle = Tag & { role: string | null };
@@ -81,7 +85,8 @@ export type Relationship = {
 export type Link = { id: string; person_id: string; kind: LinkKind; value: string; label: string | null };
 
 export const INTERACTION_KINDS = ['met', 'text', 'call', 'social', 'other'] as const;
-export type InteractionKind = (typeof INTERACTION_KINDS)[number];
+/** 'circle' entries are logged automatically when someone joins or leaves a circle. */
+export type InteractionKind = (typeof INTERACTION_KINDS)[number] | 'circle';
 
 export type Interaction = {
   id: string;

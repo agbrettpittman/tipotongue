@@ -47,7 +47,7 @@ Edit, top to bottom:
 8. **Relationships:** each row is the other person (or "Me") and what they are to this person: "Ava · Girlfriend". Tap to open them, long-press to edit or remove. **+ Add** picks a label for each side and one or more people at once, so "three friends of my brother" is one step. **Web** opens the Web tab centered on this person.
 9. **Links** (phone, email, socials).
 10. **Notes** (Markdown).
-11. **Timeline:** interactions, newest first, with "+ Add" at the top.
+11. **Timeline:** interactions, newest first, with "+ Add" at the top. Changing someone's circles here adds "Joined Church" / "Left Gym" entries dated today, not counted as contact, so you still know where you knew someone from after they leave. Undoing a change the same day removes that day's entry instead. Quick-add doesn't log circles (Met covers that moment).
 
 In Edit, changes save as you type (and on blur or leaving), so Done never discards anything.
 
@@ -84,7 +84,7 @@ How everyone connects to each other and to you.
 ## Settings
 
 - **Fields:** list of all field definitions. Rename, change section, reorder, archive. You can change the type only between compatible types (text ↔ long_text, choice → multi_choice).
-- **Circles:** groups you know people from (Church, Gym, Work); someone can be in several. Rename, merge, delete (removes the circle only; people are kept). Stored as `tag` in the database.
+- **Circles:** groups you know people from (Church, Gym, Work); someone can be in several. Rename, merge, delete (removes the circle only; people are kept). Stored as `tag` in the database. **Active** switch: turn it off for a circle you're no longer part of (old church, high school). An inactive circle still shows on people's pages (muted) and in their subtitle after active ones, and search still finds it. **Suggested** switch: circle pickers (quick-add, the circles sheet, People filters, the Web) show suggested circles and any already chosen as chips, then **🔍 N more** (or **🔍 Search**). That opens a searchable A–Z list of every circle with its people count and "inactive" label; in quick-add and the circles sheet you can tick several, elsewhere picking one closes it. The search chip only shows when some circle isn't suggested. Turning Active off also turns Suggested off.
 - **People list subtitle:** order and on/off for each subtitle source; add custom fields.
 - **Relationship labels:** rename, merge, delete (also deletes the relationships that use it).
 - **Reminders:** digest time (default 9:00), default interval and variation for new rules.

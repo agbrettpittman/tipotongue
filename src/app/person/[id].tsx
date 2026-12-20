@@ -376,13 +376,14 @@ export default function PersonScreen() {
       ))}
     </Card>
   );
+  const kindLabel = (i: Interaction) => (i.kind === 'met' ? 'In person' : i.kind[0].toUpperCase() + i.kind.slice(1));
   const timelineCard = (list: Interaction[]) => (
     <Card style={{ paddingHorizontal: 0, paddingVertical: 4, gap: 0 }}>
       {list.map((i) => (
         <Row
           key={i.id}
-          title={`${formatShort(i.on_date)} · ${i.kind === 'met' ? 'In person' : i.kind[0].toUpperCase() + i.kind.slice(1)}`}
-          subtitle={[i.note, i.counts_as_contact ? null : 'not counted'].filter(Boolean).join(' · ') || null}
+          title={`${formatShort(i.on_date)} · ${i.kind === 'circle' ? i.note : kindLabel(i)}`}
+          subtitle={i.kind === 'circle' ? null : [i.note, i.counts_as_contact ? null : 'not counted'].filter(Boolean).join(' · ') || null}
           onLongPress={() => interactionMenu(i)}
         />
       ))}
@@ -405,7 +406,6 @@ export default function PersonScreen() {
       return text ? [{ def, text }] : [];
     })] as const)
     .filter(([, fields]) => fields.length > 0);
-  const kindLabel = (i: Interaction) => (i.kind === 'met' ? 'In person' : i.kind[0].toUpperCase() + i.kind.slice(1));
 
   return (
     <>
@@ -436,7 +436,7 @@ export default function PersonScreen() {
 
             <ChipRow>
               {tags.map((t) => (
-                <Chip key={t.id} label={t.role ? `${t.name} · ${t.role}` : t.name} active onPress={() => setSheet('tags')} />
+                <Chip key={t.id} label={t.role ? `${t.name} · ${t.role}` : t.name} active={!!t.active} onPress={() => setSheet('tags')} />
               ))}
               <Chip label={tags.length ? 'Edit circles' : '+ Circles'} onPress={() => setSheet('tags')} />
             </ChipRow>
@@ -476,7 +476,7 @@ export default function PersonScreen() {
             {tags.length ? (
               <ChipRow>
                 {tags.map((t) => (
-                  <Chip key={t.id} label={t.role ? `${t.name} · ${t.role}` : t.name} active onPress={() => setSheet('tags')} />
+                  <Chip key={t.id} label={t.role ? `${t.name} · ${t.role}` : t.name} active={!!t.active} onPress={() => setSheet('tags')} />
                 ))}
               </ChipRow>
             ) : null}
