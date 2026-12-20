@@ -5,7 +5,7 @@ import { addInteraction, addLink, deleteLink, updateLink } from '@/db/people';
 import { deleteRule, rerollRule, saveRule } from '@/db/reminders';
 import { getSettings } from '@/db/settings';
 import { getOrCreateTag, setPersonTags, type TagWithCount } from '@/db/tags';
-import { INTERACTION_KINDS, type InteractionKind, type Link, type ReminderRule, type Tag } from '@/db/types';
+import { INTERACTION_KINDS, type InteractionKind, type Link, type PersonCircle, type ReminderRule } from '@/db/types';
 import { formatDate, formatShort, type ISODate, todayISO } from '@/lib/dates';
 import { LINK_KINDS, LINK_LABELS, type LinkKind } from '@/lib/links';
 import { ensureNotificationPermission } from '@/lib/notifications';
@@ -226,7 +226,7 @@ export function TagSheet({
   allTags,
   visible,
   onClose,
-}: SheetProps & { personId: string; current: Tag[]; allTags: TagWithCount[] }) {
+}: SheetProps & { personId: string; current: PersonCircle[]; allTags: TagWithCount[] }) {
   return (
     <Sheet visible={visible} onClose={onClose} title="Circles">
       {visible ? <TagForm personId={personId} current={current} allTags={allTags} onClose={onClose} /> : null}
@@ -234,8 +234,16 @@ export function TagSheet({
   );
 }
 
-function TagForm({ personId, current, allTags, onClose }: FormProps & { personId: string; current: Tag[]; allTags: TagWithCount[] }) {
+function TagForm({
+  personId,
+  current,
+  allTags,
+  onClose,
+}: FormProps & { personId: string; current: PersonCircle[]; allTags: TagWithCount[] }) {
   const [selected, setSelected] = useState<string[]>(() => current.map((t) => t.id));
+  const [roles, setRoles] = useState<Record<string, string>>(() =>
+    Object.fromEntries(current.map((t) => [t.id, t.role ?? ''])),
+  );
   const [text, setText] = useState('');
 
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -248,7 +256,10 @@ function TagForm({ personId, current, allTags, onClose }: FormProps & { personId
   };
 
   const save = async () => {
-    await setPersonTags(personId, selected);
+    await setPersonTags(
+      personId,
+      selected.map((id) => ({ id, role: roles[id] })),
+    );
     onClose();
   };
 
@@ -259,6 +270,24 @@ function TagForm({ personId, current, allTags, onClose }: FormProps & { personId
           <Chip key={t.id} label={t.name} active={selected.includes(t.id)} onPress={() => toggle(t.id)} />
         ))}
       </ChipRow>
+      {selected.length ? <T variant="small">Their role, if they have one (optional)</T> : null}
+      {allTags
+        .filter((t) => selected.includes(t.id))
+        .map((t) => (
+          <View key={t.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <T style={{ width: 96 }} numberOfLines={1}>
+              {t.name}
+            </T>
+            <View style={{ flex: 1 }}>
+              <Input
+                value={roles[t.id] ?? ''}
+                onChangeText={(v) => setRoles((r) => ({ ...r, [t.id]: v }))}
+                placeholder="e.g. Pastor, Owner, Coach"
+                autoCapitalize="words"
+              />
+            </View>
+          </View>
+        ))}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
         <View style={{ flex: 1 }}>
           <Input value={text} onChangeText={setText} placeholder="New circle, e.g. Gym" onSubmitEditing={add} />

@@ -60,6 +60,7 @@ export function parseSubtitleConfig(saved: string | null): SubtitleConfig {
 export type SubtitleInput = DisplayInput & {
   notes?: string | null;
   rel_me?: string | null;
+  first_tag_role?: string | null;
   /** "Other name␟label", the newest relationship with someone named. */
   rel_other?: string | null;
   last_contact?: ISODate | null;
@@ -138,7 +139,9 @@ export function listTitles(
   today: ISODate = todayISO(),
 ): { title: string; subtitle: string | null } {
   const { title, from } = displayTitle(p, today);
-  const circle = config.circle && from !== 'circle' ? clean(p.first_tag) : null;
+  const circleName = config.circle && from !== 'circle' ? clean(p.first_tag) : null;
+  const role = clean(p.first_tag_role);
+  const circle = circleName && role ? `${role} at ${circleName}` : circleName;
   const usedByTitle: SubtitleKey[] =
     from === 'description' ? ['description'] : from === 'met' ? ['met_place', 'met_date'] : [];
   let rest: string | null = null;

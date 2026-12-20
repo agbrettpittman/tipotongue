@@ -18,7 +18,7 @@ const TAP_SLOP = 8;
 // Below this zoom, lines are too short for their labels to stay readable.
 const LABEL_MIN_SCALE = 0.8;
 
-type Node = { id: string; title: string; short: string; photo: string | null; point: Point };
+type Node = { id: string; title: string; short: string; role: string | null; photo: string | null; point: Point };
 type Edge = { id: string; a: string; b: string; aLabel: string; bLabel: string };
 type View2D = { scale: number; x: number; y: number };
 
@@ -30,7 +30,8 @@ function buildGraph(data: GraphData, showAll: boolean, circleId: string | null) 
     aLabel: data.labels.get(r.a_label_id) ?? '',
     bLabel: data.labels.get(r.b_label_id) ?? '',
   }));
-  const members = data.circles.find((c) => c.id === circleId)?.members;
+  const circle = data.circles.find((c) => c.id === circleId);
+  const members = circle?.members;
   const { ids, edges } = pickSubgraph(
     ME,
     data.people.map((p) => p.id),
@@ -45,13 +46,14 @@ function buildGraph(data: GraphData, showAll: boolean, circleId: string | null) 
     { center: shown.has(ME) ? ME : undefined, spacing: 110, iterations: ids.length > 150 ? 150 : 300 },
   );
   const nodes: Node[] = [
-    ...(shown.has(ME) ? [{ id: ME, title: 'Me', short: 'Me', photo: null, point: points.get(ME)! }] : []),
+    ...(shown.has(ME) ? [{ id: ME, title: 'Me', short: 'Me', role: null, photo: null, point: points.get(ME)! }] : []),
     ...people.map((p) => {
       const title = displayTitle(p).title;
       return {
         id: p.id,
         title,
         short: title.length > 16 ? `${title.slice(0, 15)}…` : title,
+        role: circle?.roles.get(p.id) ?? null,
         photo: p.photo_path,
         point: points.get(p.id)!,
       };
@@ -283,6 +285,20 @@ export default function WebScreen() {
                       >
                         {n.short}
                       </HaloText>
+                      {n.role ? (
+                        <HaloText
+                          x={n.point.x}
+                          y={n.point.y + R + 4 + 27 * fontScale}
+                          fill={c.muted}
+                          halo={c.bg}
+                          haloWidth={3 * fontScale}
+                          fontSize={11 * fontScale}
+                          fontStyle="italic"
+                          textAnchor="middle"
+                        >
+                          {n.role.length > 18 ? `${n.role.slice(0, 17)}…` : n.role}
+                        </HaloText>
+                      ) : null}
                     </G>
                   </G>
                 );
@@ -352,6 +368,7 @@ export default function WebScreen() {
               {sel.title}
             </T>
             <T variant="small">
+              {sel.role ? `${sel.role} · ` : ''}
               {neighbors.size} {neighbors.size === 1 ? 'connection' : 'connections'}
               {!showLabels && neighbors.size ? ' · zoom in to see how' : ''}
             </T>

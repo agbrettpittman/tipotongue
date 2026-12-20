@@ -24,11 +24,16 @@ export async function getOrCreateTag(name: string): Promise<Tag> {
   return tag;
 }
 
-export async function setPersonTags(personId: string, tagIds: string[]): Promise<void> {
+export async function setPersonTags(personId: string, circles: { id: string; role?: string | null }[]): Promise<void> {
   await db().withTransactionAsync(async () => {
     await db().runAsync('DELETE FROM person_tag WHERE person_id = ?', personId);
-    for (const tagId of tagIds) {
-      await db().runAsync('INSERT OR IGNORE INTO person_tag (person_id, tag_id) VALUES (?, ?)', personId, tagId);
+    for (const { id, role } of circles) {
+      await db().runAsync(
+        'INSERT OR IGNORE INTO person_tag (person_id, tag_id, role) VALUES (?, ?, ?)',
+        personId,
+        id,
+        role?.trim() || null,
+      );
     }
   });
   emitDataChanged();
@@ -48,7 +53,7 @@ export async function deleteTag(id: string): Promise<void> {
 export async function mergeTag(fromId: string, intoId: string): Promise<void> {
   await db().withTransactionAsync(async () => {
     await db().runAsync(
-      'INSERT OR IGNORE INTO person_tag (person_id, tag_id) SELECT person_id, ? FROM person_tag WHERE tag_id = ?',
+      'INSERT OR IGNORE INTO person_tag (person_id, tag_id, role) SELECT person_id, ?, role FROM person_tag WHERE tag_id = ?',
       intoId,
       fromId,
     );

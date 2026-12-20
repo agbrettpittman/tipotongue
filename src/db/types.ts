@@ -62,6 +62,9 @@ export type FieldValueRow = FieldDef & { field_id: string; value: string };
 
 export type Tag = { id: string; name: string; color: string | null };
 
+/** A person's circle, with what they are there ("Pastor"). */
+export type PersonCircle = Tag & { role: string | null };
+
 export type RelationLabel = { id: string; name: string; pair_id: string | null };
 
 /** b is a's `b_label`, and a is b's `a_label`. A null `a_id` is the app's owner ("Me"). */
@@ -102,6 +105,7 @@ export type ReminderRule = {
 
 export type PersonListRow = Person & {
   first_tag: string | null;
+  first_tag_role?: string | null;
   last_contact: ISODate | null;
   next_due: ISODate | null;
   snoozed_until: ISODate | null;
@@ -114,7 +118,7 @@ export type PersonListRow = Person & {
 
 export type PersonDetail = {
   person: Person;
-  tags: Tag[];
+  tags: PersonCircle[];
   fields: FieldValueRow[];
   links: Link[];
   interactions: Interaction[];

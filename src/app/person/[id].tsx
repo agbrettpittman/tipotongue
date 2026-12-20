@@ -263,7 +263,7 @@ export default function PersonScreen() {
 
         <ChipRow>
           {tags.map((t) => (
-            <Chip key={t.id} label={t.name} active onPress={() => setSheet('tags')} />
+            <Chip key={t.id} label={t.role ? `${t.name} · ${t.role}` : t.name} active onPress={() => setSheet('tags')} />
           ))}
           <Chip label={tags.length ? 'Edit circles' : '+ Circles'} onPress={() => setSheet('tags')} />
         </ChipRow>

@@ -172,6 +172,9 @@ export const MIGRATIONS: string[] = [
 
   ${seedLabelsSql}
   `,
+  `
+  ALTER TABLE person_tag ADD COLUMN role TEXT;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

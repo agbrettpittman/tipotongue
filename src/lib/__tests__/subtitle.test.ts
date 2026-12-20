@@ -83,3 +83,9 @@ test('saved settings keep their order, drop junk, and pick up new sources', () =
   expect(parseSubtitleConfig('not json')).toBe(DEFAULT_SUBTITLE);
   expect(parseSubtitleConfig(null)).toBe(DEFAULT_SUBTITLE);
 });
+
+test('a role in the circle reads as "Pastor at Church"', () => {
+  const p = { ...base, name: 'Dan', first_tag: 'Church', first_tag_role: 'Pastor', rel_me: 'Friend' };
+  expect(listTitles(p, DEFAULT_SUBTITLE, new Map(), today).subtitle).toBe('Pastor at Church · My friend');
+  expect(listTitles({ ...p, first_tag_role: '  ' }, DEFAULT_SUBTITLE, new Map(), today).subtitle).toBe('Church · My friend');
+});

@@ -11,10 +11,10 @@ import type {
   InteractionKind,
   Link,
   Person,
+  PersonCircle,
   PersonDetail,
   PersonListRow,
   ReminderRule,
-  Tag,
 } from './types';
 
 export type PersonInput = Partial<
@@ -133,8 +133,8 @@ export async function getPersonDetail(id: string): Promise<PersonDetail | null> 
   const person = await getPerson(id);
   if (!person) return null;
   const [tags, fields, links, interactions, rule] = await Promise.all([
-    db().getAllAsync<Tag>(
-      'SELECT t.* FROM tag t JOIN person_tag pt ON pt.tag_id = t.id WHERE pt.person_id = ? ORDER BY t.name COLLATE NOCASE',
+    db().getAllAsync<PersonCircle>(
+      'SELECT t.*, pt.role FROM tag t JOIN person_tag pt ON pt.tag_id = t.id WHERE pt.person_id = ? ORDER BY t.name COLLATE NOCASE',
       id,
     ),
     db().getAllAsync<FieldValueRow>(
@@ -185,7 +185,7 @@ export async function listPeople(q: ListQuery = {}): Promise<PersonListRow[]> {
       OR p.notes LIKE ?1 ESCAPE '\\'
       OR EXISTS (SELECT 1 FROM field_value v WHERE v.person_id = p.id AND v.value LIKE ?1 ESCAPE '\\')
       OR EXISTS (SELECT 1 FROM link l WHERE l.person_id = p.id AND (l.value LIKE ?1 ESCAPE '\\' OR l.label LIKE ?1 ESCAPE '\\'))
-      OR EXISTS (SELECT 1 FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id AND t.name LIKE ?1 ESCAPE '\\')
+      OR EXISTS (SELECT 1 FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id AND (t.name LIKE ?1 ESCAPE '\\' OR pt.role LIKE ?1 ESCAPE '\\'))
       OR EXISTS (SELECT 1 FROM interaction i WHERE i.person_id = p.id AND i.note LIKE ?1 ESCAPE '\\')
     )`);
     params.push(like);
@@ -204,7 +204,8 @@ export async function listPeople(q: ListQuery = {}): Promise<PersonListRow[]> {
 
   const rows = await db().getAllAsync<PersonListRow>(
     `SELECT p.*,
-       (SELECT t.name FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id ORDER BY t.name LIMIT 1) AS first_tag,
+       (SELECT t.name FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id ORDER BY pt.role IS NULL, t.name LIMIT 1) AS first_tag,
+       (SELECT pt.role FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id ORDER BY pt.role IS NULL, t.name LIMIT 1) AS first_tag_role,
        (SELECT MAX(i.on_date) FROM interaction i WHERE i.person_id = p.id AND i.counts_as_contact = 1) AS last_contact,
        r.next_due, r.snoozed_until, r.active AS rule_active,
        (SELECT l.name FROM relationship rel JOIN relation_label l ON l.id = rel.b_label_id
