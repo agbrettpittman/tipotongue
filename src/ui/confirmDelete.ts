@@ -29,7 +29,7 @@ export function confirmDeletePeople(people: Deletable[], title: string, message:
     Alert.alert(title, message, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => run(false) },
-    ]);
+    ], { cancelable: true });
     return;
   }
   const contacts = linked === 1 ? 'its phone contact' : `their ${linked} phone contacts`;
@@ -40,6 +40,6 @@ export function confirmDeletePeople(people: Deletable[], title: string, message:
       { text: 'Cancel', style: 'cancel' },
       { text: 'Only here', style: 'destructive', onPress: () => run(false) },
       { text: 'Here and phone', style: 'destructive', onPress: () => run(true) },
-    ],
+    ], { cancelable: true },
   );
 }

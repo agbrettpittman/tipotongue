@@ -204,14 +204,113 @@ export async function openInContacts(contactId: string): Promise<void> {
   }
 }
 
+/** "Liam J Okafor" → given "Liam J", family "Okafor", so contacts sort by surname. One word is a given name. */
+export function splitName(name: string | null): { givenName: string | null; familyName: string | null } {
+  const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return { givenName: words[0] ?? null, familyName: null };
+  return { givenName: words.slice(0, -1).join(' '), familyName: words[words.length - 1] };
+}
+
 /** Opens the system "new contact" form pre-filled from the person. Returns true if a contact was saved. */
 export async function createPhoneContact(person: Person, links: Link[]): Promise<boolean> {
   if (!(await ensureContactsPermission())) return false;
-  const [givenName, ...rest] = (person.name ?? '').trim().split(/\s+/);
+  const { givenName, familyName } = splitName(person.name);
   return Contact.presentCreateForm({
-    givenName: givenName || undefined,
-    familyName: rest.join(' ') || undefined,
+    givenName: givenName ?? undefined,
+    familyName: familyName ?? undefined,
     phones: links.filter((l) => l.kind === 'phone').map((l) => ({ label: l.label ?? 'mobile', number: l.value })),
     emails: links.filter((l) => l.kind === 'email').map((l) => ({ label: l.label ?? 'home', address: l.value })),
   });
+}
+
+/** What "Update phone contact" would change. It only adds numbers and emails, never removes them. */
+export type ContactPush = {
+  name: { givenName: string; familyName: string | null; from: string | null; to: string } | null;
+  /** A photo set in the app (not one that came from the contact). */
+  photo: string | null;
+  phones: { label: string; number: string }[];
+  emails: { label: string; address: string }[];
+};
+
+type ContactNow = {
+  givenName?: string | null;
+  familyName?: string | null;
+  phones: { number?: string | null }[];
+  emails: { address?: string | null }[];
+};
+
+const lastDigits = (n: string) => n.replace(/\D/g, '').slice(-10);
+
+export function planContactPush(
+  person: Pick<Person, 'name' | 'photo_path' | 'photo_source'>,
+  links: Pick<Link, 'kind' | 'value' | 'label'>[],
+  now: ContactNow,
+): ContactPush {
+  const name = person.name;
+  const wanted = name?.trim().replace(/\s+/g, ' ');
+  const current = [now.givenName, now.familyName].map((s) => s?.trim()).filter(Boolean).join(' ') || null;
+  let push: ContactPush['name'] = null;
+  if (wanted && wanted !== current) {
+    const { givenName, familyName } = splitName(wanted);
+    push = { givenName: givenName!, familyName, from: current, to: wanted };
+  }
+
+  const phones = new Set(now.phones.map((p) => lastDigits(p.number ?? '')).filter(Boolean));
+  const emails = new Set(now.emails.map((e) => e.address?.trim().toLowerCase()).filter(Boolean));
+  const photo = person.photo_source === 'local' && person.photo_path ? person.photo_path : null;
+  const plan: ContactPush = { name: push, photo, phones: [], emails: [] };
+  for (const l of links) {
+    const value = l.value.trim();
+    if (l.kind === 'phone') {
+      const key = lastDigits(value);
+      if (!key || phones.has(key)) continue;
+      phones.add(key);
+      plan.phones.push({ label: l.label ?? 'mobile', number: value });
+    } else if (l.kind === 'email') {
+      const key = value.toLowerCase();
+      if (!key || emails.has(key)) continue;
+      emails.add(key);
+      plan.emails.push({ label: l.label ?? 'home', address: value });
+    }
+  }
+  return plan;
+}
+
+export const isEmptyPush = (p: ContactPush) => !p.name && !p.photo && p.phones.length === 0 && p.emails.length === 0;
+
+export function describeContactPush(p: ContactPush): string[] {
+  return [
+    ...(p.name ? [p.name.from ? `Name: ${p.name.from} → ${p.name.to}` : `Name: ${p.name.to}`] : []),
+    ...(p.photo ? ['Photo: use the one from here'] : []),
+    ...p.phones.map((x) => `Add phone ${x.number}`),
+    ...p.emails.map((x) => `Add email ${x.address}`),
+  ];
+}
+
+/** Reads the linked contact and works out what to send. Null when the contact can't be read. */
+export async function prepareContactPush(contactId: string, person: Person, links: Link[]): Promise<ContactPush | null> {
+  if (!(await ensureContactsPermission())) return null;
+  try {
+    const now = await new Contact(contactId).getDetails([
+      ContactField.GIVEN_NAME,
+      ContactField.FAMILY_NAME,
+      ContactField.PHONES,
+      ContactField.EMAILS,
+    ] as const);
+    return planContactPush(person, links, { ...now, phones: now.phones ?? [], emails: now.emails ?? [] });
+  } catch {
+    return null;
+  }
+}
+
+export async function applyContactPush(person: Person, contactId: string, p: ContactPush): Promise<void> {
+  const contact = new Contact(contactId);
+  if (p.name) await contact.patch({ givenName: p.name.givenName, familyName: p.name.familyName });
+  if (p.photo) {
+    await contact.setImage(p.photo);
+    // The two now match, so the next update doesn't offer the photo again.
+    await updatePerson(person.id, { photo_source: 'phone_contact', photo_refreshed_at: new Date().toISOString() });
+  }
+  for (const phone of p.phones) await contact.addPhone(phone);
+  for (const email of p.emails) await contact.addEmail(email);
 }

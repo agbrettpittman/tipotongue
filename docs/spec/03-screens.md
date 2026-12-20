@@ -31,7 +31,11 @@ Android app shortcut (long-press launcher icon → "Add person"): deferred to ph
 
 ## Person detail
 
-Top to bottom:
+Opens in **View**: a read-only summary of only what's filled in, so everything known can be scanned at once. **Edit** in the top bar switches to the editable layout below, and **Done** goes back. Someone with nothing but a name (or just added from quick-add's **+ Details**) opens straight in Edit. The page doesn't remember the mode between visits.
+
+View shows, skipping anything empty: photo, name, description, circles; the reminder and Log contact / Call / Text (actions, so they stay); a card with **Met** ("~Apr 2025 at RLC") and **Last contact**; each filled field as label and value, grouped by section; relationships (tap to open them); the linked phone contact; links (tap to open); notes; the 3 newest timeline entries with **Show all**. Tapping a field switches to Edit with that field open. Archive and Delete are only in Edit.
+
+Edit, top to bottom:
 
 1. **Header:** photo (tap to change source, see [05](05-integrations.md#photo-sources)), name, description, circles (with their role, e.g. "Church · Pastor"; set in the circles sheet under each picked circle).
 2. **Met card:** "Met ~Apr 2025 at RLC".
@@ -45,7 +49,7 @@ Top to bottom:
 10. **Notes** (Markdown).
 11. **Timeline:** interactions, newest first, with "+ Add" at the top.
 
-Editing is inline: tap a value to edit, and it saves on blur. No separate edit mode.
+In Edit, changes save as you type (and on blur or leaving), so Done never discards anything.
 
 Phase 1.5 splits this page into tabs: **Details** (items 1–10) · **Threads** ([07](07-threads.md)) · **Timeline**.
 

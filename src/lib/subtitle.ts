@@ -87,7 +87,7 @@ const firstLine = (s?: string | null) =>
 function fieldText(value: string | undefined, field: FieldInfo | undefined): string | null {
   if (!field || !clean(value)) return null;
   let text: string | null;
-  if (field.type === 'list' || field.type === 'multi_choice') text = parseListValue(value).join(', ') || null;
+  if (field.type === 'list' || field.type === 'multi_choice' || value!.trim().startsWith('[')) text = parseListValue(value).join(', ') || null;
   else if (field.type === 'date') text = formatShort(value!);
   else if (field.type === 'long_text') text = firstLine(value);
   else text = clean(value);

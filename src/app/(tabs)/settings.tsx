@@ -94,7 +94,7 @@ export default function SettingsScreen() {
                 Alert.alert('Restored', `${count} ${count === 1 ? 'person' : 'people'} restored.`);
               }),
           },
-        ],
+        ], { cancelable: true },
       );
     });
 

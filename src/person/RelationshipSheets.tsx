@@ -207,7 +207,7 @@ function EditRelationshipForm({
     Alert.alert('Remove relationship?', `${other} and ${personTitle} will no longer be linked.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => deleteRelationship(relation.id).then(onClose) },
-    ]);
+    ], { cancelable: true });
 
   return (
     <>

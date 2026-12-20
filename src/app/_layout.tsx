@@ -10,6 +10,7 @@ import { onDataChanged } from '@/lib/events';
 import { configureNotifications, rescheduleDigests } from '@/lib/notifications';
 import { checkForUpdate } from '@/lib/updates';
 import { T } from '@/ui/components';
+import { MenuHost } from '@/ui/menu';
 import { useTheme } from '@/ui/theme';
 
 configureNotifications();
@@ -88,6 +89,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings/relationship-labels" options={{ title: 'Relationship labels' }} />
         <Stack.Screen name="settings/import-contacts" options={{ title: 'Import from Contacts' }} />
       </Stack>
+      <MenuHost />
     </>
   );
 }

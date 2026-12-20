@@ -15,7 +15,7 @@ function LabelEditSheet({ label, all, onClose }: { label: LabelWithCount; all: L
     Alert.alert(`Merge into “${into.name}”?`, `“${label.name}” will be removed and its ${uses(label.count)} use “${into.name}”.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Merge', onPress: () => mergeLabel(label.id, into.id).then(onClose) },
-    ]);
+    ], { cancelable: true });
 
   const save = async () => {
     const trimmed = name.trim();
@@ -50,7 +50,7 @@ function LabelEditSheet({ label, all, onClose }: { label: LabelWithCount; all: L
             [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Delete', style: 'destructive', onPress: () => deleteLabel(label.id).then(onClose) },
-            ],
+            ], { cancelable: true },
           )
         }
       />

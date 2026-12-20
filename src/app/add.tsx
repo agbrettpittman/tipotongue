@@ -92,7 +92,7 @@ export default function AddPerson() {
       }
       await setSetting('last_place', place.trim() || null);
       await setSetting('last_tags', JSON.stringify(tagIds));
-      if (openDetails) router.replace(`/person/${id}`);
+      if (openDetails) router.replace({ pathname: '/person/[id]', params: { id, edit: '1' } });
       else router.back();
     } catch (e) {
       setSaving(false);

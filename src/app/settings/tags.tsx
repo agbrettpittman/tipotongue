@@ -18,7 +18,7 @@ function TagEditSheet({ tag, all, onClose }: { tag: TagWithCount; all: TagWithCo
       Alert.alert('Name taken', `Merge into ${clash.name} instead?`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Merge', onPress: () => mergeTag(tag.id, clash.id).then(onClose) },
-      ]);
+      ], { cancelable: true });
       return;
     }
     await renameTag(tag.id, trimmed);
@@ -51,7 +51,7 @@ function TagEditSheet({ tag, all, onClose }: { tag: TagWithCount; all: TagWithCo
                   Alert.alert(`Merge into ${t.name}?`, `${tag.name} will be removed.`, [
                     { text: 'Cancel', style: 'cancel' },
                     { text: 'Merge', onPress: () => mergeTag(tag.id, t.id).then(onClose) },
-                  ])
+                  ], { cancelable: true })
                 }
               />
             ))}
@@ -65,7 +65,7 @@ function TagEditSheet({ tag, all, onClose }: { tag: TagWithCount; all: TagWithCo
           Alert.alert(`Delete ${tag.name}?`, 'The circle is removed from everyone. People are kept.', [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Delete', style: 'destructive', onPress: () => deleteTag(tag.id).then(onClose) },
-          ])
+          ], { cancelable: true })
         }
       />
     </Sheet>

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 
 import { listFieldDefs } from '@/db/fields';
 import { type ListSort, listPeople, logContactToday, updatePerson } from '@/db/people';
@@ -13,6 +13,7 @@ import { type FieldInfo, listTitles, parseSubtitleConfig } from '@/lib/subtitle'
 import { dueBucket, effectiveDue } from '@/lib/reminders';
 import { Avatar, Button, Chip, ChipRow, Divider, Empty, Fab, Input, Row, T } from '@/ui/components';
 import { confirmDeletePeople } from '@/ui/confirmDelete';
+import { showMenu } from '@/ui/menu';
 import { useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
 
@@ -93,7 +94,7 @@ export default function PeopleScreen() {
 
   const onLongPress = (p: PersonListRow) => {
     const title = displayTitle(p, today).title;
-    Alert.alert(title, undefined, [
+    showMenu(title, [
       { text: 'Log contact today', onPress: () => logContactToday(p.id) },
       {
         text: p.archived ? 'Unarchive' : 'Archive',
@@ -101,11 +102,10 @@ export default function PeopleScreen() {
       },
       {
         text: 'Delete',
-        style: 'destructive',
+        destructive: true,
         onPress: () =>
           confirmDeletePeople([p], 'Delete permanently?', `${title} and everything about them will be deleted.`),
       },
-      { text: 'Cancel', style: 'cancel' },
     ]);
   };
 

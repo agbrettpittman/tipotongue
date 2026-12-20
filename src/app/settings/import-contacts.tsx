@@ -95,7 +95,7 @@ export default function ImportContactsScreen() {
     Alert.alert(`Import ${plural(ids.length)}?`, 'Each one gets their own page, linked to the phone contact.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Import', onPress: () => runImport(ids) },
-    ]);
+    ], { cancelable: true });
   };
 
   if (loaded && !contacts) {

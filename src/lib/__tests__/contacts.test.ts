@@ -1,4 +1,14 @@
-import { contactName, deletePhoneContacts, filterContacts, importableContacts, importContacts } from '../contacts';
+import {
+  contactName,
+  deletePhoneContacts,
+  describeContactPush,
+  filterContacts,
+  importableContacts,
+  importContacts,
+  isEmptyPush,
+  planContactPush,
+  splitName,
+} from '../contacts';
 
 const mockPhone: Record<string, { fullName?: string; image?: string; phones?: { number: string }[] }> = {};
 const mockCreated: Record<string, unknown>[][] = [];
@@ -125,4 +135,49 @@ test('deleting phone contacts counts only the ones still there afterwards', asyn
   expect(await deletePhoneContacts(['a', 'b', 'c', 'gone'])).toBe(1);
   expect(Object.keys(mockPhone)).toEqual(['c']);
   expect(await deletePhoneContacts([])).toBe(0);
+});
+
+test('pushing to a contact renames it and adds only missing numbers and emails', () => {
+  const links = [
+    { kind: 'phone' as const, value: '(555) 010-1234', label: null },
+    { kind: 'phone' as const, value: '555-0199', label: 'work' },
+    { kind: 'email' as const, value: 'Ava@Example.com', label: null },
+    { kind: 'email' as const, value: 'new@example.com', label: null },
+    { kind: 'instagram' as const, value: '@ava', label: null },
+  ];
+  const plan = planContactPush({ name: 'Ava  Marie Lee', photo_path: 'file:///photos/ava.jpg', photo_source: 'local' }, links, {
+    givenName: 'Ava',
+    familyName: null,
+    phones: [{ number: '+1 555 010 1234' }],
+    emails: [{ address: 'ava@example.com' }],
+  });
+  expect(plan.name).toEqual({ givenName: 'Ava Marie', familyName: 'Lee', from: 'Ava', to: 'Ava Marie Lee' });
+  expect(plan.photo).toBe('file:///photos/ava.jpg');
+  expect(plan.phones).toEqual([{ label: 'work', number: '555-0199' }]);
+  expect(plan.emails).toEqual([{ label: 'home', address: 'new@example.com' }]);
+  expect(describeContactPush(plan)).toEqual([
+    'Name: Ava → Ava Marie Lee',
+    'Photo: use the one from here',
+    'Add phone 555-0199',
+    'Add email new@example.com',
+  ]);
+});
+
+test('nothing to push when the contact already matches', () => {
+  // A photo that came from the contact isn't sent back.
+  const person = { name: 'Liam Okafor', photo_path: 'file:///photos/liam.jpg', photo_source: 'phone_contact' as const };
+  const plan = planContactPush(person, [{ kind: 'phone', value: '555-0101', label: null }], {
+    givenName: 'Liam',
+    familyName: 'Okafor',
+    phones: [{ number: '5550101' }],
+    emails: [],
+  });
+  expect(isEmptyPush(plan)).toBe(true);
+  expect(isEmptyPush(planContactPush({ name: null, photo_path: null, photo_source: 'none' }, [], { phones: [], emails: [] }))).toBe(true);
+});
+
+test('splitName puts the last word in the family name', () => {
+  expect(splitName('Liam J Okafor')).toEqual({ givenName: 'Liam J', familyName: 'Okafor' });
+  expect(splitName(' Cher ')).toEqual({ givenName: 'Cher', familyName: null });
+  expect(splitName(null)).toEqual({ givenName: null, familyName: null });
 });

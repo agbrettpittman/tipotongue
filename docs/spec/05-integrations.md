@@ -6,12 +6,13 @@ Uses `expo-contacts` (`READ_CONTACTS` permission, requested the first time you l
 
 - **Link:** pick a contact from a searchable list. Store `phone_contact_id` (expo-contacts SDK 58 does not expose the Android lookup key).
 - **Shown from the contact:** phone numbers and emails, displayed read-only under Links with a "from Contacts" badge. They're **not copied**, so the phone contact stays the source of truth.
-- **Actions:** Call / Text use the contact's primary number. "Open in Contacts" opens the system contact.
+- **Actions:** Call / Text use the contact's primary number. Tapping the contact's name opens a menu: Open in Contacts · Update phone contact from here · Link a different contact · Unlink.
+- **Update phone contact from here:** pushes the person's name (last word as the family name, so "Liam J Okafor" sorts under Okafor), their photo if it was set in the app rather than taken from the contact, and any phone numbers and emails from Links that the contact doesn't have yet (numbers compared by their last 10 digits, emails ignoring case). It shows exactly what will change and asks first. It never removes anything from the contact. Changes reach whatever account the contact syncs with.
 - **Photo:** the phone contact can be the photo source (see below).
 - **Stale link:** if the ID no longer resolves, show "Contact link broken" with a Relink button. Automatic re-matching by name + phone is phase 2.
 - **Promote to phone contact:** when someone becomes a real friend, "Create phone contact" opens the system contact form pre-filled with the name and links, then links the result.
 - **Import:** Settings → Import → From phone contacts lists every contact not yet linked to anyone, with search, a checkbox per contact and "Select all" (all matching when searching). Each one picked becomes a person linked to that contact, with its name and photo. A display name that is only the contact's number or email counts as no name. Contacts without a name are hidden unless you tick "Show N without a name", so hundreds of nameless contacts synced from a work account don't come in through "Select all". Imports over 20 people ask first. People are saved in batches of 50, so an interrupted import keeps what it finished.
-- No writing to phone contacts beyond that form. The app never edits them silently.
+- Writes to phone contacts only through that form, "Update phone contact from here", and "Here and phone" on delete, each confirmed first. The app never edits them silently.
 
 ## Social links
 
