@@ -10,7 +10,7 @@ Uses `expo-contacts` (`READ_CONTACTS` permission, requested the first time you l
 - **Photo:** the phone contact can be the photo source (see below).
 - **Stale link:** if the ID no longer resolves, show "Contact link broken" with a Relink button. Automatic re-matching by name + phone is phase 2.
 - **Promote to phone contact:** when someone becomes a real friend, "Create phone contact" opens the system contact form pre-filled with the name and links, then links the result.
-- **Import:** Settings → Import → From phone contacts lists every contact not yet linked to anyone, with search, a checkbox per contact and "Select all" (all matching when searching). Each one picked becomes a person linked to that contact, with its name and photo. A display name that is only the contact's number or email counts as no name. Imports over 20 people ask first, since there's no bulk delete. People are saved in batches of 50, so an interrupted import keeps what it finished.
+- **Import:** Settings → Import → From phone contacts lists every contact not yet linked to anyone, with search, a checkbox per contact and "Select all" (all matching when searching). Each one picked becomes a person linked to that contact, with its name and photo. A display name that is only the contact's number or email counts as no name. Contacts without a name are hidden unless you tick "Show N without a name", so hundreds of nameless contacts synced from a work account don't come in through "Select all". Imports over 20 people ask first. People are saved in batches of 50, so an interrupted import keeps what it finished.
 - No writing to phone contacts beyond that form. The app never edits them silently.
 
 ## Social links

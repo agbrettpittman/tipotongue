@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   ensureContactsPermission,
+  filterContacts,
   type ImportableContact,
   importContacts,
   listImportableContacts,
@@ -37,14 +38,17 @@ export default function ImportContactsScreen() {
   const { data: loaded, reload } = useData(loadContacts, []);
   const contacts = loaded && 'contacts' in loaded ? loaded.contacts : null;
   const [search, setSearch] = useState('');
+  const [showUnnamed, setShowUnnamed] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<number | null>(null);
 
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!contacts || !q) return contacts ?? [];
-    return contacts.filter((x) => x.name?.toLowerCase().includes(q) || x.detail?.toLowerCase().includes(q));
-  }, [contacts, search]);
+  const unnamedCount = useMemo(() => contacts?.filter((x) => !x.name).length ?? 0, [contacts]);
+  const shown = useMemo(() => filterContacts(contacts ?? [], search, showUnnamed), [contacts, search, showUnnamed]);
+  // Hidden unnamed contacts stay out of the import even if they were picked while shown.
+  const toImport = useMemo(
+    () => filterContacts(contacts ?? [], '', showUnnamed).filter((x) => selected.has(x.id)).map((x) => x.id),
+    [contacts, showUnnamed, selected],
+  );
 
   const allShownSelected = shown.length > 0 && shown.every((x) => selected.has(x.id));
 
@@ -83,7 +87,7 @@ export default function ImportContactsScreen() {
   const importing = progress !== null;
 
   const confirmImport = () => {
-    const ids = (contacts ?? []).filter((x) => selected.has(x.id)).map((x) => x.id);
+    const ids = toImport;
     if (ids.length <= CONFIRM_OVER) {
       runImport(ids);
       return;
@@ -132,9 +136,19 @@ export default function ImportContactsScreen() {
         >
           <Check on={allShownSelected} />
           <T variant="label">
-            {search.trim() ? `Select all ${shown.length} matching` : `Select all ${contacts.length}`}
+            {search.trim() ? `Select all ${shown.length} matching` : `Select all ${shown.length}`}
           </T>
         </Pressable>
+        {unnamedCount ? (
+          <Pressable
+            onPress={() => setShowUnnamed((v) => !v)}
+            disabled={importing}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 10 }}
+          >
+            <Check on={showUnnamed} />
+            <T variant="label">Show {unnamedCount} without a name</T>
+          </Pressable>
+        ) : null}
       </View>
       <FlatList
         data={shown}
@@ -163,13 +177,13 @@ export default function ImportContactsScreen() {
       >
         {importing ? (
           <T variant="muted" style={{ textAlign: 'center' }}>
-            Importing {progress} of {selected.size}…
+            Importing {progress} of {toImport.length}…
           </T>
         ) : null}
         <Button
-          title={selected.size ? `Import ${plural(selected.size)}` : 'Select people to import'}
+          title={toImport.length ? `Import ${plural(toImport.length)}` : 'Select people to import'}
           onPress={confirmImport}
-          disabled={!selected.size || importing}
+          disabled={!toImport.length || importing}
         />
       </View>
     </View>

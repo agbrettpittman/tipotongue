@@ -8,6 +8,7 @@ Bottom navigation with four tabs: **People**, **Due**, **Web**, **Settings**. A 
 - Sort: Recently added (default), Recently contacted, Met date, Name.
 - Each row: avatar, display name, subtitle (description or met-at), and a small "due" dot if a reminder is due or overdue.
 - Long-press a row: Log contact · Archive · Delete.
+- While a search, filter or tag is on, **Delete all** next to the count deletes everyone in the results after one confirmation (photos included; phone contacts are left alone). It never appears on the unfiltered list.
 
 ## Quick-add (bottom sheet)
 

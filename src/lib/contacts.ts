@@ -89,6 +89,16 @@ export function importableContacts(all: ImportableContact[], linked: Set<string>
     });
 }
 
+/** Search over name and number/email; nameless contacts only when asked for. */
+export function filterContacts(contacts: ImportableContact[], search: string, showUnnamed: boolean): ImportableContact[] {
+  const q = search.trim().toLowerCase();
+  return contacts.filter(
+    (x) =>
+      (showUnnamed || x.name) &&
+      (!q || x.name?.toLowerCase().includes(q) || x.detail?.toLowerCase().includes(q)),
+  );
+}
+
 export async function listImportableContacts(): Promise<ImportableContact[]> {
   const [all, linked] = await Promise.all([
     Contact.getAllDetails([ContactField.FULL_NAME, ContactField.PHONES, ContactField.EMAILS] as const),

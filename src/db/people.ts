@@ -107,6 +107,29 @@ export async function deletePerson(id: string): Promise<void> {
   emitDataChanged();
 }
 
+// Stays well under SQLite's bound-parameter limit.
+const DELETE_CHUNK = 200;
+
+/** Deletes everyone in `ids` in one transaction and returns their photo paths for the caller to remove. */
+export async function deletePeople(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const photos: string[] = [];
+  await db().withTransactionAsync(async () => {
+    for (let i = 0; i < ids.length; i += DELETE_CHUNK) {
+      const chunk = ids.slice(i, i + DELETE_CHUNK);
+      const marks = chunk.map(() => '?').join(', ');
+      const rows = await db().getAllAsync<{ photo_path: string }>(
+        `SELECT photo_path FROM person WHERE photo_path IS NOT NULL AND id IN (${marks})`,
+        chunk,
+      );
+      photos.push(...rows.map((r) => r.photo_path));
+      await db().runAsync(`DELETE FROM person WHERE id IN (${marks})`, chunk);
+    }
+  });
+  emitDataChanged();
+  return photos;
+}
+
 export async function getPerson(id: string): Promise<Person | null> {
   return db().getFirstAsync<Person>('SELECT * FROM person WHERE id = ?', id);
 }

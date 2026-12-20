@@ -2,13 +2,14 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, View } from 'react-native';
 
-import { deletePerson, type ListSort, listPeople, logContactToday, updatePerson } from '@/db/people';
+import { deletePeople, type ListSort, listPeople, logContactToday, updatePerson } from '@/db/people';
 import { listTags } from '@/db/tags';
 import type { PersonListRow } from '@/db/types';
 import { todayISO } from '@/lib/dates';
 import { displayTitle } from '@/lib/display';
+import { deletePhoto } from '@/lib/photos';
 import { dueBucket, effectiveDue } from '@/lib/reminders';
-import { Avatar, Chip, ChipRow, Divider, Empty, Fab, Input, Row, T } from '@/ui/components';
+import { Avatar, Button, Chip, ChipRow, Divider, Empty, Fab, Input, Row, T } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
 
@@ -18,6 +19,8 @@ const SORTS: { key: ListSort; label: string }[] = [
   { key: 'met', label: 'Met date' },
   { key: 'name', label: 'Name' },
 ];
+
+const plural = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 
 type Filter = 'reminder' | 'due' | 'recent' | 'noname' | 'archived';
 
@@ -67,6 +70,25 @@ export default function PeopleScreen() {
 
   const cycleSort = () => setSort(SORTS[(SORTS.findIndex((s) => s.key === sort) + 1) % SORTS.length].key);
 
+  const removePeople = async (ids: string[]) => {
+    for (const path of await deletePeople(ids)) deletePhoto(path);
+  };
+
+  const narrowed = Boolean(search.trim() || filters.size || tagId);
+  const deleteAllShown = () => {
+    if (!shown?.length) return;
+    const ids = shown.map((p) => p.id);
+    const count = plural(ids.length);
+    Alert.alert(
+      `Delete ${count}?`,
+      `Everyone in these results and everything about them will be deleted. Contacts on your phone aren't touched. This can't be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: `Delete ${count}`, style: 'destructive', onPress: () => removePeople(ids) },
+      ],
+    );
+  };
+
   const onLongPress = (p: PersonListRow) => {
     const title = displayTitle(p, today).title;
     Alert.alert(title, undefined, [
@@ -81,7 +103,7 @@ export default function PeopleScreen() {
         onPress: () =>
           Alert.alert('Delete permanently?', `${title} and everything about them will be deleted.`, [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: () => deletePerson(p.id) },
+            { text: 'Delete', style: 'destructive', onPress: () => removePeople([p.id]) },
           ]),
       },
       { text: 'Cancel', style: 'cancel' },
@@ -120,11 +142,14 @@ export default function PeopleScreen() {
           ))}
         </ChipRow>
       </View>
-      <Pressable onPress={cycleSort} style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
-        <T variant="small">
-          {shown ? `${shown.length} ${shown.length === 1 ? 'person' : 'people'} · ` : ''}Sort: {SORTS.find((s) => s.key === sort)?.label} ▾
-        </T>
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 6 }}>
+        <Pressable onPress={cycleSort} style={{ flex: 1 }}>
+          <T variant="small">
+            {shown ? `${plural(shown.length)} · ` : ''}Sort: {SORTS.find((s) => s.key === sort)?.label} ▾
+          </T>
+        </Pressable>
+        {narrowed && shown?.length ? <Button title="Delete all" kind="danger" small onPress={deleteAllShown} /> : null}
+      </View>
       <FlatList
         data={shown ?? []}
         keyExtractor={(p) => p.id}

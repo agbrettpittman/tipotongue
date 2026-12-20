@@ -1,4 +1,4 @@
-import { contactName, importableContacts, importContacts } from '../contacts';
+import { contactName, filterContacts, importableContacts, importContacts } from '../contacts';
 
 const mockPhone: Record<string, { fullName?: string; image?: string; phones?: { number: string }[] }> = {};
 const mockCreated: Record<string, unknown>[][] = [];
@@ -95,4 +95,17 @@ test('large imports save in chunks', async () => {
 
   expect(await importContacts(ids)).toBe(120);
   expect(mockCreated.map((chunk) => chunk.length)).toEqual([50, 50, 20]);
+});
+
+test('unnamed contacts are hidden unless asked for, and search covers name and number', () => {
+  const list = [
+    { id: '1', name: 'Ava Lee', detail: '555-0101' },
+    { id: '2', name: null, detail: '555-0199' },
+    { id: '3', name: null, detail: null },
+  ];
+  expect(filterContacts(list, '', false).map((x) => x.id)).toEqual(['1']);
+  expect(filterContacts(list, '', true).map((x) => x.id)).toEqual(['1', '2', '3']);
+  expect(filterContacts(list, '0199', false)).toEqual([]);
+  expect(filterContacts(list, '0199', true).map((x) => x.id)).toEqual(['2']);
+  expect(filterContacts(list, 'ava', false).map((x) => x.id)).toEqual(['1']);
 });
