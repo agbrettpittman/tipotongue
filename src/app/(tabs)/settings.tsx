@@ -1,4 +1,3 @@
-import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, ScrollView, View } from 'react-native';
@@ -14,6 +13,7 @@ import {
 import { emitDataChanged } from '@/lib/events';
 import { ensureNotificationPermission, rescheduleDigests } from '@/lib/notifications';
 import { INTERVAL_UNITS, type IntervalUnit } from '@/lib/reminders';
+import { availableUpdate, checkForUpdate, currentVersion } from '@/lib/updates';
 import { Button, Card, Chip, ChipRow, Input, Row, Section, T } from '@/ui/components';
 import { formatTime, pickTime } from '@/ui/pickers';
 import { useData } from '@/ui/useData';
@@ -40,8 +40,10 @@ function NumberSetting({ initial, min, onSave }: { initial: string; min: number;
 
 export default function SettingsScreen() {
   const { data: settings } = useData(getSettings, []);
+  const { data: appUpdate } = useData(availableUpdate, []);
   const [notifGranted, setNotifGranted] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     ensureNotificationPermission(false).then(setNotifGranted);
@@ -96,10 +98,35 @@ export default function SettingsScreen() {
       );
     });
 
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      if (!(await checkForUpdate(true))) Alert.alert('Up to date', `Tipotongue ${currentVersion()} is the latest version.`);
+    } catch (e) {
+      Alert.alert('Could not check for updates', e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const lastBackup = settings.last_backup_at ? new Date(settings.last_backup_at).toLocaleString() : 'Never';
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 22, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+      {appUpdate ? (
+        <Card>
+          <T variant="label">Tipotongue {appUpdate.version} is available</T>
+          <T variant="muted">
+            You have {currentVersion()}. Download opens the APK in your browser; open it when it finishes to update.
+            Your data stays.
+          </T>
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Button title="Download" small onPress={() => Linking.openURL(appUpdate.apkUrl ?? appUpdate.pageUrl)} />
+            <Button title="What's new" kind="secondary" small onPress={() => Linking.openURL(appUpdate.pageUrl)} />
+          </View>
+        </Card>
+      ) : null}
+
       <Section title="Organize">
         <Card style={{ paddingHorizontal: 0, paddingVertical: 4, gap: 0 }}>
           <Row title="Fields" subtitle="Rename, reorder, archive" onPress={() => router.push('/settings/fields')} right={<T>›</T>} />
@@ -208,9 +235,15 @@ export default function SettingsScreen() {
         </Card>
       </Section>
 
-      <T variant="small" style={{ textAlign: 'center' }}>
-        Tipotongue {Constants.expoConfig?.version ?? ''}
-      </T>
+      <Section title="About">
+        <Card style={{ paddingHorizontal: 0, paddingVertical: 4, gap: 0 }}>
+          <Row
+            title={`Tipotongue ${currentVersion()}`}
+            subtitle={checking ? 'Checking…' : 'Check for updates'}
+            onPress={checking ? undefined : checkNow}
+          />
+        </Card>
+      </Section>
     </ScrollView>
   );
 }

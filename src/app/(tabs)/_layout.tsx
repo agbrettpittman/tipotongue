@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { listActiveRules } from '@/db/reminders';
 import { todayISO } from '@/lib/dates';
 import { effectiveDue } from '@/lib/reminders';
+import { availableUpdate } from '@/lib/updates';
 import { useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
 
@@ -19,6 +20,7 @@ export default function TabsLayout() {
     const rules = await listActiveRules();
     return rules.filter((r) => effectiveDue(r.next_due, r.snoozed_until) <= today).length;
   }, []);
+  const { data: update } = useData(availableUpdate, []);
 
   return (
     <Tabs
@@ -38,7 +40,10 @@ export default function TabsLayout() {
         options={{ title: 'Due', tabBarIcon: icon('⏰'), tabBarBadge: dueCount ? dueCount : undefined }}
       />
       <Tabs.Screen name="web" options={{ title: 'Web', tabBarIcon: icon('🕸️') }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('⚙️') }} />
+      <Tabs.Screen
+        name="settings"
+        options={{ title: 'Settings', tabBarIcon: icon('⚙️'), tabBarBadge: update ? '1' : undefined }}
+      />
     </Tabs>
   );
 }

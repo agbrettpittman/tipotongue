@@ -28,7 +28,7 @@ const TABLES = [
   'setting',
 ];
 // Device-specific settings that shouldn't travel with a backup.
-const LOCAL_SETTINGS = ['backup_dir_uri', 'last_backup_at', 'notifications_asked'];
+const LOCAL_SETTINGS = ['backup_dir_uri', 'last_backup_at', 'notifications_asked', 'update_checked_at', 'update_latest'];
 
 type Row = Record<string, string | number | null>;
 

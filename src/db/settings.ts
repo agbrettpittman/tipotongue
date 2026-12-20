@@ -9,7 +9,9 @@ export type SettingKey =
   | 'last_tags'
   | 'backup_dir_uri'
   | 'last_backup_at'
-  | 'notifications_asked';
+  | 'notifications_asked'
+  | 'update_checked_at'
+  | 'update_latest';
 
 export const DEFAULTS: Record<SettingKey, string | null> = {
   digest_time: '09:00',
@@ -21,6 +23,8 @@ export const DEFAULTS: Record<SettingKey, string | null> = {
   backup_dir_uri: null,
   last_backup_at: null,
   notifications_asked: null,
+  update_checked_at: null,
+  update_latest: null,
 };
 
 export async function getSetting(key: SettingKey): Promise<string | null> {

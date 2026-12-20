@@ -8,6 +8,7 @@ import { initDb } from '@/db/client';
 import { autoBackupIfDue } from '@/lib/backup';
 import { onDataChanged } from '@/lib/events';
 import { configureNotifications, rescheduleDigests } from '@/lib/notifications';
+import { checkForUpdate } from '@/lib/updates';
 import { T } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 
@@ -16,6 +17,7 @@ configureNotifications();
 function runBackgroundUpkeep() {
   rescheduleDigests().catch((e) => console.warn('Scheduling digests failed', e));
   autoBackupIfDue().catch((e) => console.warn('Backup failed', e));
+  checkForUpdate().catch(() => {});
 }
 
 function useNotificationNavigation(ready: boolean) {
