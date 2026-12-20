@@ -1,15 +1,21 @@
-import { contactName, filterContacts, importableContacts, importContacts } from '../contacts';
+import { contactName, deletePhoneContacts, filterContacts, importableContacts, importContacts } from '../contacts';
 
 const mockPhone: Record<string, { fullName?: string; image?: string; phones?: { number: string }[] }> = {};
 const mockCreated: Record<string, unknown>[][] = [];
 const mockLinked = new Set<string>();
+const mockLocked = new Set<string>();
 
 jest.mock('expo-contacts', () => ({
+  requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
   ContactField: { FULL_NAME: 'fullName', PHONES: 'phones', EMAILS: 'emails', IMAGE: 'image' },
   Contact: class {
     id: string;
     constructor(id: string) {
       this.id = id;
+    }
+    async delete() {
+      if (!mockPhone[this.id] || mockLocked.has(this.id)) throw new Error('cannot delete');
+      delete mockPhone[this.id];
     }
     async getDetails() {
       const c = mockPhone[this.id];
@@ -33,6 +39,7 @@ beforeEach(() => {
   for (const k of Object.keys(mockPhone)) delete mockPhone[k];
   mockCreated.length = 0;
   mockLinked.clear();
+  mockLocked.clear();
 });
 
 test('importable contacts leave out linked ones and sort nameless last', () => {
@@ -108,4 +115,14 @@ test('unnamed contacts are hidden unless asked for, and search covers name and n
   expect(filterContacts(list, '0199', false)).toEqual([]);
   expect(filterContacts(list, '0199', true).map((x) => x.id)).toEqual(['2']);
   expect(filterContacts(list, 'ava', false).map((x) => x.id)).toEqual(['1']);
+});
+
+test('deleting phone contacts counts only the ones still there afterwards', async () => {
+  mockPhone.a = { fullName: 'A' };
+  mockPhone.b = { fullName: 'B' };
+  mockPhone.c = { fullName: 'C' };
+  mockLocked.add('c');
+  expect(await deletePhoneContacts(['a', 'b', 'c', 'gone'])).toBe(1);
+  expect(Object.keys(mockPhone)).toEqual(['c']);
+  expect(await deletePhoneContacts([])).toBe(0);
 });

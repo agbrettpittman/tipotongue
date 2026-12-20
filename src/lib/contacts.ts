@@ -27,6 +27,24 @@ export async function ensureContactsPermission(): Promise<boolean> {
   return granted;
 }
 
+/**
+ * Deletes contacts from the phone (and so from whatever account they sync with).
+ * Returns how many could not be deleted; ones already gone count as deleted.
+ */
+export async function deletePhoneContacts(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  if (!(await ensureContactsPermission())) return ids.length;
+  let failed = 0;
+  for (const id of ids) {
+    try {
+      await new Contact(id).delete();
+    } catch {
+      if (await getContactInfo(id)) failed++;
+    }
+  }
+  return failed;
+}
+
 /** Null when the contact no longer exists or permission is missing. */
 export async function getContactInfo(contactId: string): Promise<LinkedContactInfo | null> {
   try {

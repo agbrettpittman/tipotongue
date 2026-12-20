@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
 
@@ -14,7 +15,7 @@ function TagEditSheet({ tag, all, onClose }: { tag: TagWithCount; all: TagWithCo
     if (!trimmed) return;
     const clash = others.find((t) => t.name.toLowerCase() === trimmed.toLowerCase());
     if (clash) {
-      Alert.alert('Name taken', `Merge into #${clash.name} instead?`, [
+      Alert.alert('Name taken', `Merge into ${clash.name} instead?`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Merge', onPress: () => mergeTag(tag.id, clash.id).then(onClose) },
       ]);
@@ -25,19 +26,29 @@ function TagEditSheet({ tag, all, onClose }: { tag: TagWithCount; all: TagWithCo
   };
 
   return (
-    <Sheet visible onClose={onClose} title={`#${tag.name}`}>
+    <Sheet visible onClose={onClose} title={tag.name}>
       <Input label="Name" value={name} onChangeText={setName} />
       <Button title="Save" onPress={save} />
+      {tag.count ? (
+        <Button
+          title="See how they’re connected"
+          kind="secondary"
+          onPress={() => {
+            onClose();
+            router.navigate({ pathname: '/web', params: { circle: tag.id } });
+          }}
+        />
+      ) : null}
       {others.length ? (
         <>
-          <T variant="muted">Merge into another tag (its {tag.count} people move over)</T>
+          <T variant="muted">Merge into another circle (its {tag.count} people move over)</T>
           <ChipRow>
             {others.map((t) => (
               <Chip
                 key={t.id}
-                label={`#${t.name}`}
+                label={t.name}
                 onPress={() =>
-                  Alert.alert(`Merge into #${t.name}?`, `#${tag.name} will be removed.`, [
+                  Alert.alert(`Merge into ${t.name}?`, `${tag.name} will be removed.`, [
                     { text: 'Cancel', style: 'cancel' },
                     { text: 'Merge', onPress: () => mergeTag(tag.id, t.id).then(onClose) },
                   ])
@@ -48,10 +59,10 @@ function TagEditSheet({ tag, all, onClose }: { tag: TagWithCount; all: TagWithCo
         </>
       ) : null}
       <Button
-        title="Delete tag"
+        title="Delete circle"
         kind="danger"
         onPress={() =>
-          Alert.alert(`Delete #${tag.name}?`, 'The tag is removed from everyone. People are kept.', [
+          Alert.alert(`Delete ${tag.name}?`, 'The circle is removed from everyone. People are kept.', [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Delete', style: 'destructive', onPress: () => deleteTag(tag.id).then(onClose) },
           ])
@@ -68,13 +79,13 @@ export default function TagsScreen() {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
       {tags && tags.length === 0 ? (
-        <Empty title="No tags yet" body="Add tags from quick-add or a person’s page, e.g. RLC, Work, Cruise 2025." />
+        <Empty title="No circles yet" body="Add circles from quick-add or a person’s page, e.g. Church, Gym, Work." />
       ) : (
         <Card style={{ paddingHorizontal: 0, paddingVertical: 4, gap: 0 }}>
           {tags?.map((t) => (
             <Row
               key={t.id}
-              title={`#${t.name}`}
+              title={t.name}
               subtitle={`${t.count} ${t.count === 1 ? 'person' : 'people'}`}
               onPress={() => setEditing(t)}
             />

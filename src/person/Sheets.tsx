@@ -228,7 +228,7 @@ export function TagSheet({
   onClose,
 }: SheetProps & { personId: string; current: Tag[]; allTags: TagWithCount[] }) {
   return (
-    <Sheet visible={visible} onClose={onClose} title="Tags">
+    <Sheet visible={visible} onClose={onClose} title="Circles">
       {visible ? <TagForm personId={personId} current={current} allTags={allTags} onClose={onClose} /> : null}
     </Sheet>
   );
@@ -256,12 +256,12 @@ function TagForm({ personId, current, allTags, onClose }: FormProps & { personId
     <>
       <ChipRow>
         {allTags.map((t) => (
-          <Chip key={t.id} label={`#${t.name}`} active={selected.includes(t.id)} onPress={() => toggle(t.id)} />
+          <Chip key={t.id} label={t.name} active={selected.includes(t.id)} onPress={() => toggle(t.id)} />
         ))}
       </ChipRow>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
         <View style={{ flex: 1 }}>
-          <Input value={text} onChangeText={setText} placeholder="New tag" onSubmitEditing={add} />
+          <Input value={text} onChangeText={setText} placeholder="New circle, e.g. Gym" onSubmitEditing={add} />
         </View>
         <Button title="Add" kind="secondary" small onPress={add} disabled={!text.trim()} />
       </View>

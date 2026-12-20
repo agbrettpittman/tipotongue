@@ -6,9 +6,10 @@ Bottom navigation with four tabs: **People**, **Due**, **Web**, **Settings**. A 
 
 - Search box at the top (see [02 › Search](02-data-model.md#search)); filter chips beneath it.
 - Sort: Recently added (default), Recently contacted, Met date, Name.
-- Each row: avatar, display name, subtitle (description or met-at), and a small "due" dot if a reminder is due or overdue.
-- Long-press a row: Log contact · Archive · Delete.
-- While a search, filter or tag is on, **Delete all** next to the count deletes everyone in the results after one confirmation (photos included; phone contacts are left alone). It never appears on the unfiltered list.
+- Each row: avatar, display name, subtitle, and a small "due" dot if a reminder is due or overdue.
+- The subtitle is their first circle, then the first thing they have from an ordered list (Settings → People list subtitle): description, relationship to me ("My brother"), their newest other relationship ("Liam’s girlfriend"), place met, date met, last contact, next reminder, phone number, first line of notes, and any custom fields you add ("Hair: brown"). Each can be turned off or moved, and it never repeats what the title already shows.
+- Long-press a row: Log contact · Archive · Delete. When the person is linked to a phone contact, Delete offers **Only here** or **Here and phone**; the second also deletes the phone contact, including from any account it syncs with.
+- While a search, filter or circle is on, **Delete all** next to the count deletes everyone in the results after one confirmation (photos included). If any are linked to phone contacts, it offers the same **Only here** / **Here and phone** choice. It never appears on the unfiltered list.
 
 ## Quick-add (bottom sheet)
 
@@ -20,7 +21,7 @@ Optimized for "I'm standing on a cruise deck and just finished talking to someon
 | Name | Empty |
 | Met on | Today |
 | Met at | Last-used place, one tap to clear (you often meet several people in the same place) |
-| Tags | Last-used tags as chips you can toggle |
+| Circles | Last-used circles as chips you can toggle |
 | Photo | Camera / gallery buttons |
 | 📍 Use current location | Off; tap to fill met_lat/lng and reverse-geocode into Met at |
 
@@ -32,7 +33,7 @@ Android app shortcut (long-press launcher icon → "Add person"): deferred to ph
 
 Top to bottom:
 
-1. **Header:** photo (tap to change source, see [05](05-integrations.md#photo-sources)), name, description, tags.
+1. **Header:** photo (tap to change source, see [05](05-integrations.md#photo-sources)), name, description, circles.
 2. **Met card:** "Met ~Apr 2025 at RLC".
 3. **Reminder chip:** "Reach out around Jan 12" / "Overdue 3 days" / "Set reminder". Tapping it opens the reminder editor ([04](04-reminders.md)).
 4. **Actions row:** Log contact · Call · Text · open linked phone contact · one icon per social link.
@@ -71,14 +72,16 @@ Phase 1.5 splits this page into tabs: **Details** (items 1–10) · **Threads** 
 How everyone connects to each other and to you.
 
 - You ("Me") and everyone with at least one relationship; **Everyone** also shows people with none. Archived people are left out.
-- Laid out once on open (force-directed: linked people pull together, everyone else pushes apart) and stays still.
+- Circle chips across the top narrow it to one circle: its members and the relationships among them, plus you if any of them is linked to you. Members with no links inside the circle still show. Settings → Circles → a circle → **See how they’re connected** opens the same view.
+- Laid out once on open and stays still: each connected group is laid out force-directed (linked people pull together, everyone else pushes apart), then the groups and unlinked people are packed in rows so nobody drifts off screen.
 - Drag to pan, pinch to zoom, **Fit** to see everything.
 - Tap a person to highlight their connections, with each line labeled from their side. Labels only show when zoomed in far enough to read them; zoomed out, the card says "zoom in to see how". Tap again, or **Open**, to go to their page. Tap empty space to clear.
 
 ## Settings
 
 - **Fields:** list of all field definitions. Rename, change section, reorder, archive. You can change the type only between compatible types (text ↔ long_text, choice → multi_choice).
-- **Tags:** rename, recolor, merge, delete (removes the tag only; people are kept).
+- **Circles:** groups you know people from (Church, Gym, Work); someone can be in several. Rename, merge, delete (removes the circle only; people are kept). Stored as `tag` in the database.
+- **People list subtitle:** order and on/off for each subtitle source; add custom fields.
 - **Relationship labels:** rename, merge, delete (also deletes the relationships that use it).
 - **Reminders:** digest time (default 9:00), default interval and variation for new rules.
 - **Backup & export:** see [06](06-build-and-roadmap.md#backup).

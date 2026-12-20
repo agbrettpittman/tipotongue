@@ -4,7 +4,7 @@ import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { listFieldDefs } from '@/db/fields';
-import { deleteInteraction, deletePerson, getPersonDetail, updatePerson } from '@/db/people';
+import { deleteInteraction, getPersonDetail, updatePerson } from '@/db/people';
 import { snoozeRule } from '@/db/reminders';
 import { listRelations, type Relation } from '@/db/relationships';
 import { listTags } from '@/db/tags';
@@ -29,6 +29,7 @@ import { FieldPickerSheet } from '@/person/FieldPickerSheet';
 import { AddRelationshipSheet, EditRelationshipSheet, relationTitle } from '@/person/RelationshipSheets';
 import { LinkSheet, LogContactSheet, ReminderSheet, TagSheet } from '@/person/Sheets';
 import { Avatar, Button, Card, Chip, ChipRow, Input, Row, Section, T } from '@/ui/components';
+import { confirmDeletePeople } from '@/ui/confirmDelete';
 import { pickDate } from '@/ui/pickers';
 import { useTheme } from '@/ui/theme';
 import { useAutosave } from '@/ui/useAutosave';
@@ -226,18 +227,12 @@ export default function PersonScreen() {
     ]);
 
   const remove = () =>
-    Alert.alert('Delete permanently?', `${title} and everything about them will be deleted. This can’t be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          if (person.photo_path) deletePhoto(person.photo_path);
-          await deletePerson(person.id);
-          router.back();
-        },
-      },
-    ]);
+    confirmDeletePeople(
+      [person],
+      'Delete permanently?',
+      `${title} and everything about them will be deleted. This can’t be undone.`,
+      () => router.back(),
+    );
 
   const due = rule ? effectiveDue(rule.next_due, rule.snoozed_until) : null;
   const bucket = due ? dueBucket(due, today) : null;
@@ -268,9 +263,9 @@ export default function PersonScreen() {
 
         <ChipRow>
           {tags.map((t) => (
-            <Chip key={t.id} label={`#${t.name}`} active onPress={() => setSheet('tags')} />
+            <Chip key={t.id} label={t.name} active onPress={() => setSheet('tags')} />
           ))}
-          <Chip label={tags.length ? 'Edit tags' : '+ Tags'} onPress={() => setSheet('tags')} />
+          <Chip label={tags.length ? 'Edit circles' : '+ Circles'} onPress={() => setSheet('tags')} />
         </ChipRow>
 
         <Card>

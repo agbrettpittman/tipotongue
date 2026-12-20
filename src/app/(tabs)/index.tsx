@@ -2,14 +2,17 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, View } from 'react-native';
 
-import { deletePeople, type ListSort, listPeople, logContactToday, updatePerson } from '@/db/people';
+import { listFieldDefs } from '@/db/fields';
+import { type ListSort, listPeople, logContactToday, updatePerson } from '@/db/people';
+import { getSetting } from '@/db/settings';
 import { listTags } from '@/db/tags';
 import type { PersonListRow } from '@/db/types';
 import { todayISO } from '@/lib/dates';
 import { displayTitle } from '@/lib/display';
-import { deletePhoto } from '@/lib/photos';
+import { type FieldInfo, listTitles, parseSubtitleConfig } from '@/lib/subtitle';
 import { dueBucket, effectiveDue } from '@/lib/reminders';
 import { Avatar, Button, Chip, ChipRow, Divider, Empty, Fab, Input, Row, T } from '@/ui/components';
+import { confirmDeletePeople } from '@/ui/confirmDelete';
 import { useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
 
@@ -41,6 +44,13 @@ export default function PeopleScreen() {
   const today = todayISO();
 
   const { data: tags } = useData(listTags, []);
+  const { data: subtitle } = useData(async () => {
+    const config = parseSubtitleConfig(await getSetting('subtitle_config'));
+    const defs = await listFieldDefs(true);
+    const fields = new Map<string, FieldInfo>(defs.map((d) => [d.id, { name: d.name, type: d.type }]));
+    const fieldIds = config.items.flatMap((i) => (i.on && i.key.startsWith('field:') ? [i.key.slice(6)] : []));
+    return { config, fields, fieldIds };
+  }, []);
   const { data: people } = useData(
     () =>
       listPeople({
@@ -51,8 +61,9 @@ export default function PeopleScreen() {
         metRecently: filters.has('recent'),
         noName: filters.has('noname'),
         archived: filters.has('archived'),
+        fieldIds: subtitle?.fieldIds,
       }),
-    [search, sort, tagId, filters],
+    [search, sort, tagId, filters, subtitle],
   );
 
   const shown = useMemo(() => {
@@ -70,22 +81,13 @@ export default function PeopleScreen() {
 
   const cycleSort = () => setSort(SORTS[(SORTS.findIndex((s) => s.key === sort) + 1) % SORTS.length].key);
 
-  const removePeople = async (ids: string[]) => {
-    for (const path of await deletePeople(ids)) deletePhoto(path);
-  };
-
   const narrowed = Boolean(search.trim() || filters.size || tagId);
   const deleteAllShown = () => {
     if (!shown?.length) return;
-    const ids = shown.map((p) => p.id);
-    const count = plural(ids.length);
-    Alert.alert(
-      `Delete ${count}?`,
-      `Everyone in these results and everything about them will be deleted. Contacts on your phone aren't touched. This can't be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: `Delete ${count}`, style: 'destructive', onPress: () => removePeople(ids) },
-      ],
+    confirmDeletePeople(
+      shown,
+      `Delete ${plural(shown.length)}?`,
+      'Everyone in these results and everything about them will be deleted from Tipotongue. This can’t be undone.',
     );
   };
 
@@ -101,24 +103,23 @@ export default function PeopleScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: () =>
-          Alert.alert('Delete permanently?', `${title} and everything about them will be deleted.`, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: () => removePeople([p.id]) },
-          ]),
+          confirmDeletePeople([p], 'Delete permanently?', `${title} and everything about them will be deleted.`),
       },
       { text: 'Cancel', style: 'cancel' },
     ]);
   };
 
   const renderItem = ({ item }: { item: PersonListRow }) => {
-    const { title, subtitle } = displayTitle(item, today);
+    const { title, subtitle: line } = subtitle
+      ? listTitles(item, subtitle.config, subtitle.fields, today)
+      : displayTitle(item, today);
     const due = item.next_due && item.rule_active ? effectiveDue(item.next_due, item.snoozed_until) : null;
     const bucket = due ? dueBucket(due, today) : null;
     const dot = bucket === 'overdue' ? c.danger : bucket === 'today' ? c.warn : null;
     return (
       <Row
         title={title}
-        subtitle={subtitle}
+        subtitle={line}
         left={<Avatar name={item.name} path={item.photo_path} seed={item.id} />}
         right={dot ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: dot }} /> : null}
         onPress={() => router.push(`/person/${item.id}`)}
@@ -138,7 +139,7 @@ export default function PeopleScreen() {
             <Chip key={f.key} label={f.label} active={filters.has(f.key)} onPress={() => toggleFilter(f.key)} />
           ))}
           {tags?.map((t) => (
-            <Chip key={t.id} label={`#${t.name}`} active={tagId === t.id} onPress={() => setTagId(tagId === t.id ? null : t.id)} />
+            <Chip key={t.id} label={t.name} active={tagId === t.id} onPress={() => setTagId(tagId === t.id ? null : t.id)} />
           ))}
         </ChipRow>
       </View>

@@ -1,43 +1,39 @@
 export type Point = { x: number; y: number };
 
+/**
+ * Which people and links to draw. With `members` (a circle), only those people and the links among
+ * them, plus `me` when one of them links to you. Otherwise `me` and everyone linked, or everyone.
+ */
+export function pickSubgraph<E extends { a: string; b: string }>(
+  me: string,
+  people: string[],
+  edges: E[],
+  { showAll = false, members }: { showAll?: boolean; members?: Set<string> } = {},
+): { ids: string[]; edges: E[] } {
+  if (members) {
+    const kept = edges.filter((e) => (e.a === me || members.has(e.a)) && (e.b === me || members.has(e.b)));
+    const withMe = kept.some((e) => e.a === me || e.b === me);
+    return { ids: [...(withMe ? [me] : []), ...people.filter((id) => members.has(id))], edges: kept };
+  }
+  const linked = new Set(edges.flatMap((e) => [e.a, e.b]));
+  return { ids: [me, ...people.filter((id) => showAll || linked.has(id))], edges };
+}
+
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
-/**
- * Force-directed layout (Fruchterman–Reingold): linked nodes pull together, all nodes push apart,
- * and a weak pull toward the middle keeps separate groups nearby. `center` stays at (0, 0).
- * Deterministic, so the web looks the same each time it opens.
- */
-export function layoutGraph(
-  ids: string[],
-  edges: [string, string][],
-  { center, spacing = 120, iterations = 300 }: { center?: string; spacing?: number; iterations?: number } = {},
-): Map<string, Point> {
-  const n = ids.length;
-  const index = new Map(ids.map((id, i) => [id, i]));
+/** Fruchterman–Reingold on one connected group. `pinned` stays at (0, 0). */
+function forceLayout(n: number, pairs: [number, number][], pinned: number | undefined, spacing: number, iterations: number) {
   const xs = new Float64Array(n);
   const ys = new Float64Array(n);
   let slot = 1;
-  ids.forEach((id, i) => {
-    if (id === center) return;
+  for (let i = 0; i < n; i++) {
+    if (i === pinned) continue;
     const r = spacing * Math.sqrt(slot);
     xs[i] = r * Math.cos(slot * GOLDEN_ANGLE);
     ys[i] = r * Math.sin(slot * GOLDEN_ANGLE);
     slot++;
-  });
-
-  const links = new Set<string>();
-  const pairs: [number, number][] = [];
-  for (const [a, b] of edges) {
-    const i = index.get(a);
-    const j = index.get(b);
-    if (i === undefined || j === undefined || i === j) continue;
-    const key = i < j ? `${i}:${j}` : `${j}:${i}`;
-    if (links.has(key)) continue;
-    links.add(key);
-    pairs.push([i, j]);
   }
 
-  const pinned = center !== undefined ? index.get(center) : undefined;
   const k = spacing;
   const dx = new Float64Array(n);
   const dy = new Float64Array(n);
@@ -87,8 +83,85 @@ export function layoutGraph(
     }
     temperature = Math.max(temperature - cooling, 1);
   }
+  return { xs, ys };
+}
 
-  return new Map(ids.map((id, i) => [id, { x: xs[i], y: ys[i] }]));
+/**
+ * Lays out each connected group with a force-directed layout (linked nodes pull together, all nodes
+ * push apart), then packs the groups in rows, biggest first, so separate groups and unlinked people
+ * stay close instead of drifting apart. `center`'s group comes first and `center` sits at (0, 0).
+ * Deterministic, so the web looks the same each time it opens.
+ */
+export function layoutGraph(
+  ids: string[],
+  edges: [string, string][],
+  { center, spacing = 120, iterations = 300 }: { center?: string; spacing?: number; iterations?: number } = {},
+): Map<string, Point> {
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const parent = ids.map((_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  const links = new Set<string>();
+  const pairs: [number, number][] = [];
+  for (const [a, b] of edges) {
+    const i = index.get(a);
+    const j = index.get(b);
+    if (i === undefined || j === undefined || i === j) continue;
+    const key = i < j ? `${i}:${j}` : `${j}:${i}`;
+    if (links.has(key)) continue;
+    links.add(key);
+    pairs.push([i, j]);
+    parent[root(i)] = root(j);
+  }
+
+  const groups = new Map<number, number[]>();
+  ids.forEach((_, i) => groups.set(root(i), [...(groups.get(root(i)) ?? []), i]));
+  const centerIndex = center !== undefined ? index.get(center) : undefined;
+  const ordered = [...groups.values()].sort((a, b) => {
+    const ac = centerIndex !== undefined && a.includes(centerIndex);
+    const bc = centerIndex !== undefined && b.includes(centerIndex);
+    return ac !== bc ? (ac ? -1 : 1) : b.length - a.length || a[0] - b[0];
+  });
+
+  const placed = ordered.map((members) => {
+    const local = new Map(members.map((m, i) => [m, i]));
+    const localPairs = pairs.filter(([i]) => local.has(i)).map(([i, j]) => [local.get(i)!, local.get(j)!] as [number, number]);
+    const pinned = centerIndex !== undefined ? local.get(centerIndex) : undefined;
+    const { xs, ys } = forceLayout(members.length, localPairs, pinned, spacing, iterations);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    return { members, xs, ys, minX, minY, w: Math.max(...xs) - minX, h: Math.max(...ys) - minY };
+  });
+
+  const gap = spacing;
+  const area = placed.reduce((sum, g) => sum + (g.w + gap) * (g.h + gap), 0);
+  const rowWidth = Math.max(placed[0]?.w ?? 0, Math.sqrt(area) * 1.2);
+  const out = new Array<Point>(ids.length);
+  let x = 0;
+  let y = 0;
+  let rowHeight = 0;
+  for (const g of placed) {
+    if (x > 0 && x + g.w > rowWidth) {
+      x = 0;
+      y += rowHeight + gap;
+      rowHeight = 0;
+    }
+    g.members.forEach((m, i) => (out[m] = { x: x + g.xs[i] - g.minX, y: y + g.ys[i] - g.minY }));
+    x += g.w + gap;
+    rowHeight = Math.max(rowHeight, g.h);
+  }
+
+  // Put `center` at the origin, or the middle of everything when there is no center.
+  let shift: Point;
+  if (centerIndex !== undefined) shift = out[centerIndex];
+  else {
+    const xsAll = out.map((p) => p.x);
+    const ysAll = out.map((p) => p.y);
+    shift = {
+      x: (Math.min(...xsAll) + Math.max(...xsAll)) / 2,
+      y: (Math.min(...ysAll) + Math.max(...ysAll)) / 2,
+    };
+  }
+  return new Map(ids.map((id, i) => [id, { x: out[i].x - shift.x, y: out[i].y - shift.y }]));
 }
 
 /** Scale and offset that fit `points` (each drawn with `radius`) into a `width`×`height` view. */

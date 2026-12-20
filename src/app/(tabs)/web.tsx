@@ -5,8 +5,8 @@ import Svg, { Circle, ClipPath, Defs, G, Image as SvgImage, Line, Text as SvgTex
 
 import { getGraph, type GraphData } from '@/db/relationships';
 import { displayTitle, initials } from '@/lib/display';
-import { fitView, layoutGraph, type Point } from '@/lib/graphLayout';
-import { Button, Card, Chip, Empty, T } from '@/ui/components';
+import { fitView, layoutGraph, pickSubgraph, type Point } from '@/lib/graphLayout';
+import { Button, Card, Chip, ChipRow, Empty, T } from '@/ui/components';
 import { colorFor, useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
 
@@ -22,24 +22,30 @@ type Node = { id: string; title: string; short: string; photo: string | null; po
 type Edge = { id: string; a: string; b: string; aLabel: string; bLabel: string };
 type View2D = { scale: number; x: number; y: number };
 
-function buildGraph(data: GraphData, showAll: boolean) {
-  const edges: Edge[] = data.relationships.map((r) => ({
+function buildGraph(data: GraphData, showAll: boolean, circleId: string | null) {
+  const all: Edge[] = data.relationships.map((r) => ({
     id: r.id,
     a: r.a_id ?? ME,
     b: r.b_id,
     aLabel: data.labels.get(r.a_label_id) ?? '',
     bLabel: data.labels.get(r.b_label_id) ?? '',
   }));
-  const linked = new Set(edges.flatMap((e) => [e.a, e.b]));
-  const people = data.people.filter((p) => showAll || linked.has(p.id));
-  const ids = [ME, ...people.map((p) => p.id)];
+  const members = data.circles.find((c) => c.id === circleId)?.members;
+  const { ids, edges } = pickSubgraph(
+    ME,
+    data.people.map((p) => p.id),
+    all,
+    { showAll, members },
+  );
+  const shown = new Set(ids);
+  const people = data.people.filter((p) => shown.has(p.id));
   const points = layoutGraph(
     ids,
     edges.map((e) => [e.a, e.b]),
-    { center: ME, spacing: 110, iterations: ids.length > 150 ? 150 : 300 },
+    { center: shown.has(ME) ? ME : undefined, spacing: 110, iterations: ids.length > 150 ? 150 : 300 },
   );
   const nodes: Node[] = [
-    { id: ME, title: 'Me', short: 'Me', photo: null, point: points.get(ME)! },
+    ...(shown.has(ME) ? [{ id: ME, title: 'Me', short: 'Me', photo: null, point: points.get(ME)! }] : []),
     ...people.map((p) => {
       const title = displayTitle(p).title;
       return {
@@ -70,21 +76,29 @@ const touchPoints = (e: GestureResponderEvent) =>
   e.nativeEvent.touches.map((t) => ({ x: t.locationX, y: t.locationY }));
 
 export default function WebScreen() {
-  const { focus } = useLocalSearchParams<{ focus?: string }>();
+  const { focus, circle: circleParam } = useLocalSearchParams<{ focus?: string; circle?: string }>();
   const c = useTheme();
   const { data } = useData(getGraph, []);
   const [showAll, setShowAll] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  // A circle passed in the route wins until a chip is tapped; the tab keeps its last params.
+  const [circlePick, setCirclePick] = useState<{ param?: string; id: string | null } | null>(null);
+  const circleId =
+    circlePick && circlePick.param === circleParam ? circlePick.id : (circleParam ?? null);
+  const circle = data?.circles.find((x) => x.id === circleId) ?? null;
 
-  const graph = useMemo(() => (data ? buildGraph(data, showAll) : null), [data, showAll]);
+  const graph = useMemo(
+    () => (data ? buildGraph(data, showAll, circle?.id ?? null) : null),
+    [data, showAll, circle],
+  );
   const byId = useMemo(() => new Map(graph?.nodes.map((n) => [n.id, n]) ?? []), [graph]);
-  const focusId = focus && byId.has(focus) ? focus : ME;
+  const focusId = focus && byId.has(focus) ? focus : byId.has(ME) ? ME : null;
 
   // Pan/zoom and selection reset whenever the graph, focus or screen size changes.
-  const resetKey = `${graph?.nodes.length}:${graph?.edges.length}:${focusId}:${showAll}:${size.w}x${size.h}`;
+  const resetKey = `${graph?.nodes.length}:${graph?.edges.length}:${focusId}:${showAll}:${circle?.id}:${size.w}x${size.h}`;
   const base = useMemo<View2D>(() => {
     if (!graph) return { scale: 1, x: 0, y: 0 };
-    if (focusId !== ME) {
+    if (focusId && focusId !== ME) {
       const p = byId.get(focusId)!.point;
       return { scale: 1.2, x: size.w / 2 - p.x * 1.2, y: size.h / 2 - p.y * 1.2 };
     }
@@ -173,7 +187,7 @@ export default function WebScreen() {
 
   if (!graph) return null;
 
-  if (graph.edges.length === 0 && !showAll) {
+  if (graph.edges.length === 0 && !showAll && !data?.circles.length) {
     return (
       <Empty
         title="No relationships yet"
@@ -302,11 +316,35 @@ export default function WebScreen() {
         </View>
       </View>
 
-      <View style={{ position: 'absolute', top: 10, right: 12, flexDirection: 'row', gap: 8 }}>
-        <Chip label="Everyone" active={showAll} onPress={() => setShowAll((s) => !s)} />
-        <Chip label="Fit" onPress={() => setMoved({ key: resetKey, ...fitView(graph.nodes.map((n) => n.point), size.w, size.h, R + 24) })} />
+      <View style={{ position: 'absolute', top: 10, left: 0, right: 0, gap: 8 }}>
+        {data?.circles.length ? (
+          <ChipRow scroll>
+            <Chip label="All" active={!circle} onPress={() => setCirclePick({ param: circleParam, id: null })} />
+            {data.circles.map((x) => (
+              <Chip
+                key={x.id}
+                label={x.name}
+                active={circle?.id === x.id}
+                onPress={() => setCirclePick({ param: circleParam, id: circle?.id === x.id ? null : x.id })}
+              />
+            ))}
+          </ChipRow>
+        ) : null}
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 12 }}>
+          {circle ? null : <Chip label="Everyone" active={showAll} onPress={() => setShowAll((s) => !s)} />}
+          <Chip label="Fit" onPress={() => setMoved({ key: resetKey, ...fitView(graph.nodes.map((n) => n.point), size.w, size.h, R + 24) })} />
+        </View>
       </View>
 
+      {!sel && circle ? (
+        <Card style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}>
+          <T variant="label">{circle.name}</T>
+          <T variant="small">
+            {circle.members.size} {circle.members.size === 1 ? 'person' : 'people'} · {graph.edges.length}{' '}
+            {graph.edges.length === 1 ? 'connection' : 'connections'}. Tap someone to see how they know the others.
+          </T>
+        </Card>
+      ) : null}
       {sel ? (
         <Card style={{ position: 'absolute', left: 12, right: 12, bottom: 12, flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1 }}>

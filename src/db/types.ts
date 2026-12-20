@@ -106,6 +106,10 @@ export type PersonListRow = Person & {
   next_due: ISODate | null;
   snoozed_until: ISODate | null;
   rule_active: number | null;
+  rel_me: string | null;
+  rel_other: string | null;
+  phone: string | null;
+  fields?: Record<string, string>;
 };
 
 export type PersonDetail = {

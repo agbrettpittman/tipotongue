@@ -83,7 +83,8 @@ export default function RootLayout() {
         <Stack.Screen name="add" options={{ title: 'Add person', presentation: 'modal' }} />
         <Stack.Screen name="person/[id]" options={{ title: '' }} />
         <Stack.Screen name="settings/fields" options={{ title: 'Fields' }} />
-        <Stack.Screen name="settings/tags" options={{ title: 'Tags' }} />
+        <Stack.Screen name="settings/tags" options={{ title: 'Circles' }} />
+        <Stack.Screen name="settings/subtitle" options={{ title: 'People list subtitle' }} />
         <Stack.Screen name="settings/relationship-labels" options={{ title: 'Relationship labels' }} />
         <Stack.Screen name="settings/import-contacts" options={{ title: 'Import from Contacts' }} />
       </Stack>

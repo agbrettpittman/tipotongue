@@ -23,18 +23,23 @@ export function metLine(p: DisplayInput, today?: ISODate): string | null {
   return ['Met', [when, place].filter(Boolean).join(' · ')].join(' ');
 }
 
-export function displayTitle(p: DisplayInput, today?: ISODate): { title: string; subtitle: string | null } {
+export type TitleSource = 'name' | 'description' | 'met' | 'circle' | 'none';
+
+export function displayTitle(
+  p: DisplayInput,
+  today?: ISODate,
+): { title: string; subtitle: string | null; from: TitleSource } {
   const name = clean(p.name);
   const description = clean(p.description);
   const met = metLine(p, today);
   const created = formatShort(p.created_at.slice(0, 10), today);
 
-  if (name) return { title: name, subtitle: description ?? met };
-  if (description) return { title: description, subtitle: met };
-  if (met) return { title: met, subtitle: null };
+  if (name) return { title: name, subtitle: description ?? met, from: 'name' };
+  if (description) return { title: description, subtitle: met, from: 'description' };
+  if (met) return { title: met, subtitle: null, from: 'met' };
   const tag = clean(p.first_tag);
-  if (tag) return { title: `${tag} · ${created}`, subtitle: null };
-  return { title: `Unnamed · ${created}`, subtitle: null };
+  if (tag) return { title: `${tag} · ${created}`, subtitle: null, from: 'circle' };
+  return { title: `Unnamed · ${created}`, subtitle: null, from: 'none' };
 }
 
 export function initials(name?: string | null): string | null {

@@ -1,4 +1,4 @@
-import { fitView, layoutGraph } from '../graphLayout';
+import { fitView, layoutGraph, pickSubgraph } from '../graphLayout';
 
 const dist = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y);
 
@@ -38,4 +38,32 @@ test('fitView centers the points inside the view', () => {
   expect(v.x + 0 * v.scale).toBeCloseTo(200);
   expect(v.y + 25 * v.scale).toBeCloseTo(400);
   expect(fitView([{ x: 0, y: 0 }], 400, 800, 10).scale).toBe(1.5);
+});
+
+test('a circle shows its members, the links among them, and you only when linked', () => {
+  const edges = [
+    { a: 'me', b: 'liam' },
+    { a: 'liam', b: 'ava' },
+    { a: 'ava', b: 'cole' },
+    { a: 'me', b: 'zed' },
+  ];
+  const people = ['liam', 'ava', 'cole', 'zed', 'maya'];
+  const gym = pickSubgraph('me', people, edges, { members: new Set(['ava', 'cole', 'maya']) });
+  expect(gym.ids).toEqual(['ava', 'cole', 'maya']);
+  expect(gym.edges).toEqual([{ a: 'ava', b: 'cole' }]);
+  const family = pickSubgraph('me', people, edges, { members: new Set(['liam', 'ava']) });
+  expect(family.ids).toEqual(['me', 'liam', 'ava']);
+  expect(family.edges).toHaveLength(2);
+});
+
+test('without a circle, you plus everyone linked, or everyone', () => {
+  const edges = [{ a: 'me', b: 'liam' }];
+  expect(pickSubgraph('me', ['liam', 'maya'], edges).ids).toEqual(['me', 'liam']);
+  expect(pickSubgraph('me', ['liam', 'maya'], edges, { showAll: true }).ids).toEqual(['me', 'liam', 'maya']);
+});
+
+test('people with no links stay near everyone else', () => {
+  const points = layoutGraph(['cole', 'zed', 'maya', 'ava'], [['cole', 'zed']], { spacing: 110 });
+  const far = Math.max(...[...points.values()].map((p) => Math.hypot(p.x, p.y)));
+  expect(far).toBeLessThan(110 * 3);
 });

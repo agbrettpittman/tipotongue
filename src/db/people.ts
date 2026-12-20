@@ -102,11 +102,6 @@ export async function updatePerson(id: string, patch: PersonInput): Promise<void
   emitDataChanged();
 }
 
-export async function deletePerson(id: string): Promise<void> {
-  await db().runAsync('DELETE FROM person WHERE id = ?', id);
-  emitDataChanged();
-}
-
 // Stays well under SQLite's bound-parameter limit.
 const DELETE_CHUNK = 200;
 
@@ -167,6 +162,8 @@ export type ListQuery = {
   noName?: boolean;
   archived?: boolean;
   sort?: ListSort;
+  /** Field values to load into each row's `fields`, for subtitles. */
+  fieldIds?: string[];
 };
 
 const ORDER: Record<ListSort, string> = {
@@ -205,16 +202,34 @@ export async function listPeople(q: ListQuery = {}): Promise<PersonListRow[]> {
   }
   if (q.noName) where.push("(p.name IS NULL OR TRIM(p.name) = '')");
 
-  return db().getAllAsync<PersonListRow>(
+  const rows = await db().getAllAsync<PersonListRow>(
     `SELECT p.*,
        (SELECT t.name FROM person_tag pt JOIN tag t ON t.id = pt.tag_id WHERE pt.person_id = p.id ORDER BY t.name LIMIT 1) AS first_tag,
        (SELECT MAX(i.on_date) FROM interaction i WHERE i.person_id = p.id AND i.counts_as_contact = 1) AS last_contact,
-       r.next_due, r.snoozed_until, r.active AS rule_active
+       r.next_due, r.snoozed_until, r.active AS rule_active,
+       (SELECT l.name FROM relationship rel JOIN relation_label l ON l.id = rel.b_label_id
+        WHERE rel.a_id IS NULL AND rel.b_id = p.id ORDER BY rel.created_at DESC LIMIT 1) AS rel_me,
+       (SELECT o.name || char(31) || l.name FROM relationship rel
+        JOIN person o ON o.id = CASE WHEN rel.a_id = p.id THEN rel.b_id ELSE rel.a_id END
+        JOIN relation_label l ON l.id = CASE WHEN rel.a_id = p.id THEN rel.a_label_id ELSE rel.b_label_id END
+        WHERE (rel.a_id = p.id OR (rel.b_id = p.id AND rel.a_id IS NOT NULL)) AND TRIM(COALESCE(o.name, '')) <> ''
+        ORDER BY rel.created_at DESC LIMIT 1) AS rel_other,
+       (SELECT k.value FROM link k WHERE k.person_id = p.id AND k.kind = 'phone' ORDER BY k.rowid LIMIT 1) AS phone
      FROM person p LEFT JOIN reminder_rule r ON r.person_id = p.id
      WHERE ${where.join(' AND ')}
      ORDER BY ${ORDER[q.sort ?? 'added']}`,
     params,
   );
+  if (rows.length && q.fieldIds?.length) {
+    const values = await db().getAllAsync<{ person_id: string; field_id: string; value: string }>(
+      `SELECT person_id, field_id, value FROM field_value WHERE field_id IN (${q.fieldIds.map(() => '?').join(', ')})`,
+      q.fieldIds,
+    );
+    const byPerson = new Map<string, Record<string, string>>();
+    for (const v of values) byPerson.set(v.person_id, { ...byPerson.get(v.person_id), [v.field_id]: v.value });
+    for (const row of rows) row.fields = byPerson.get(row.id);
+  }
+  return rows;
 }
 
 // Links

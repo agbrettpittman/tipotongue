@@ -130,11 +130,22 @@ export default function SettingsScreen() {
       <Section title="Organize">
         <Card style={{ paddingHorizontal: 0, paddingVertical: 4, gap: 0 }}>
           <Row title="Fields" subtitle="Rename, reorder, archive" onPress={() => router.push('/settings/fields')} right={<T>›</T>} />
-          <Row title="Tags" subtitle="Rename, merge, delete" onPress={() => router.push('/settings/tags')} right={<T>›</T>} />
+          <Row
+            title="Circles"
+            subtitle="Church, gym, work… rename, merge, delete"
+            onPress={() => router.push('/settings/tags')}
+            right={<T>›</T>}
+          />
           <Row
             title="Relationship labels"
             subtitle="Friend, Brother, Girlfriend…"
             onPress={() => router.push('/settings/relationship-labels')}
+            right={<T>›</T>}
+          />
+          <Row
+            title="People list subtitle"
+            subtitle="What shows under each name"
+            onPress={() => router.push('/settings/subtitle')}
             right={<T>›</T>}
           />
         </Card>

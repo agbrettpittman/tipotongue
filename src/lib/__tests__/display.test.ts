@@ -9,6 +9,7 @@ describe('displayTitle fallback', () => {
     expect(displayTitle({ ...base, name: 'Veronika', description: 'Tattoos, e-bike' }, today)).toEqual({
       title: 'Veronika',
       subtitle: 'Tattoos, e-bike',
+      from: 'name',
     });
   });
 
@@ -16,6 +17,7 @@ describe('displayTitle fallback', () => {
     expect(displayTitle({ ...base, name: 'John', met_on: '2025-04-27', met_place: 'RLC' }, today)).toEqual({
       title: 'John',
       subtitle: 'Met Apr 27, 2025 · RLC',
+      from: 'name',
     });
   });
 

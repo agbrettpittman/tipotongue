@@ -142,15 +142,15 @@ export default function AddPerson() {
         </View>
 
         <View style={{ gap: 8 }}>
-          <T variant="muted">Tags</T>
+          <T variant="muted">Circles</T>
           <ChipRow>
             {tags?.map((t) => (
-              <Chip key={t.id} label={`#${t.name}`} active={tagIds.includes(t.id)} onPress={() => toggleTag(t.id)} />
+              <Chip key={t.id} label={t.name} active={tagIds.includes(t.id)} onPress={() => toggleTag(t.id)} />
             ))}
           </ChipRow>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             <View style={{ flex: 1 }}>
-              <Input value={newTag} onChangeText={setNewTag} placeholder="New tag" onSubmitEditing={addTag} />
+              <Input value={newTag} onChangeText={setNewTag} placeholder="New circle, e.g. Gym" onSubmitEditing={addTag} />
             </View>
             <Button title="Add" kind="secondary" small onPress={addTag} disabled={!newTag.trim()} />
           </View>

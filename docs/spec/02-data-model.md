@@ -42,8 +42,8 @@ SQLite via `expo-sqlite`. IDs are UUIDv7, so they sort by creation time and stay
 | value | TEXT | Plain string for scalar types; JSON array for `multi_choice`/`list` |
 | PK | (person_id, field_id) | One value per field per person |
 
-### `tag` and `person_tag`
-Groups such as "RLC", "Work", "Cruise 2025". Each person can have many tags. Your Obsidian subfolders map directly to tags.
+### `tag` and `person_tag` (shown as "circles")
+Groups such as "RLC", "Work", "Cruise 2025". Each person can have many. The app calls them circles; the tables keep the old name so backups stay compatible. Your Obsidian subfolders map directly to tags.
 
 ### `link`
 | Column | Type | Notes |
