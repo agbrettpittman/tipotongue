@@ -1,4 +1,4 @@
-import { fitView, layoutGraph, pickSubgraph } from '../graphLayout';
+import { fitView, gestureTransform, layoutGraph, needsRedraw, pickSubgraph, touchesRect, visibleRect } from '../graphLayout';
 
 const dist = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y);
 
@@ -66,4 +66,43 @@ test('people with no links stay near everyone else', () => {
   const points = layoutGraph(['cole', 'zed', 'maya', 'ava'], [['cole', 'zed']], { spacing: 110 });
   const far = Math.max(...[...points.values()].map((p) => Math.hypot(p.x, p.y)));
   expect(far).toBeLessThan(110 * 3);
+});
+
+test('gestureTransform moves the drawn layer to where the live view would draw it', () => {
+  const drawn = { scale: 1.5, x: 40, y: -20 };
+  const live = { scale: 0.75, x: 100, y: 60 };
+  const margin = { x: 200, y: 300 };
+  const t = gestureTransform(drawn, live, margin);
+  for (const w of [{ x: 0, y: 0 }, { x: 120, y: -80 }]) {
+    // Layer-local position of w (the layer's top-left sits at -margin), transformed about that corner.
+    const lx = drawn.x + w.x * drawn.scale + margin.x;
+    const ly = drawn.y + w.y * drawn.scale + margin.y;
+    expect(t.translateX + lx * t.scale - margin.x).toBeCloseTo(live.x + w.x * live.scale);
+    expect(t.translateY + ly * t.scale - margin.y).toBeCloseTo(live.y + w.y * live.scale);
+  }
+  expect(gestureTransform(drawn, drawn, margin)).toEqual({ scale: 1, translateX: 0, translateY: 0 });
+});
+
+test('visibleRect and touchesRect keep what is on screen and skip what is far off', () => {
+  const rect = visibleRect({ scale: 2, x: 100, y: 20 }, 400, 800, { x: 100, y: 0 });
+  expect(rect).toEqual({ minX: -100, minY: -10, maxX: 200, maxY: 390 });
+  expect(touchesRect(rect, { x: 0, y: 0 }, { x: 0, y: 0 })).toBe(true);
+  expect(touchesRect(rect, { x: 500, y: 50 }, { x: 600, y: 50 })).toBe(false);
+  expect(touchesRect(rect, { x: 225, y: 50 }, { x: 225, y: 50 }, 30)).toBe(true);
+  // A line crossing the view with both ends off screen still counts.
+  expect(touchesRect(rect, { x: -500, y: 200 }, { x: 500, y: 200 })).toBe(true);
+});
+
+test('needsRedraw after a zoom or when a pan brings undrawn parts of the graph near the screen', () => {
+  const drawn = { scale: 1, x: 0, y: 0 };
+  const margin = { x: 100, y: 200 };
+  const big = { minX: -5000, minY: -5000, maxX: 5000, maxY: 5000 };
+  const check = (view: { scale: number; x: number; y: number }, bounds = big) =>
+    needsRedraw(drawn, view, 400, 800, margin, bounds);
+  expect(check({ scale: 1, x: 40, y: -90 })).toBe(false);
+  expect(check({ scale: 1, x: 60, y: 0 })).toBe(true);
+  expect(check({ scale: 1, x: 0, y: 110 })).toBe(true);
+  expect(check({ scale: 1.1, x: 0, y: 0 })).toBe(true);
+  // Everything in the graph is already drawn, so even a long pan keeps the drawing.
+  expect(check({ scale: 1, x: 300, y: 500 }, { minX: 50, minY: 50, maxX: 350, maxY: 700 })).toBe(false);
 });

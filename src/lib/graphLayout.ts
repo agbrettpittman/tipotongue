@@ -178,3 +178,56 @@ export function fitView(points: Point[], width: number, height: number, radius: 
     y: height / 2 - ((minY + maxY) / 2) * scale,
   };
 }
+
+export type View2D = { scale: number; x: number; y: number };
+export type Rect = { minX: number; minY: number; maxX: number; maxY: number };
+
+/**
+ * Transform for a layer drawn at `drawn` (and placed `margin` up and left of the screen) that makes it
+ * show `live` instead, so a pan or pinch moves the finished drawing rather than redrawing it.
+ */
+export function gestureTransform(drawn: View2D, live: View2D, margin: Point) {
+  const scale = live.scale / drawn.scale;
+  return {
+    scale,
+    translateX: live.x - drawn.x * scale + margin.x * (1 - scale),
+    translateY: live.y - drawn.y * scale + margin.y * (1 - scale),
+  };
+}
+
+/** The part of the graph, in its own coordinates, that a `width`×`height` view plus `margin` shows. */
+export function visibleRect(view: View2D, width: number, height: number, margin: Point): Rect {
+  return {
+    minX: (-margin.x - view.x) / view.scale,
+    minY: (-margin.y - view.y) / view.scale,
+    maxX: (width + margin.x - view.x) / view.scale,
+    maxY: (height + margin.y - view.y) / view.scale,
+  };
+}
+
+/** Whether something spanning `a` to `b`, padded by `pad`, may touch `rect` (box test, so it errs toward yes). */
+export function touchesRect(rect: Rect, a: Point, b: Point, pad = 0): boolean {
+  return (
+    Math.max(a.x, b.x) + pad >= rect.minX &&
+    Math.min(a.x, b.x) - pad <= rect.maxX &&
+    Math.max(a.y, b.y) + pad >= rect.minY &&
+    Math.min(a.y, b.y) - pad <= rect.maxY
+  );
+}
+
+/**
+ * Whether a drawing made at `drawn` (with `margin` drawn past each screen edge) needs redrawing to
+ * show `view` well: after a zoom, to stay sharp, or when part of the graph (`bounds`) within half a
+ * margin of the screen wasn't drawn, so the next pan doesn't uncover blank space.
+ */
+export function needsRedraw(drawn: View2D, view: View2D, width: number, height: number, margin: Point, bounds: Rect): boolean {
+  if (Math.abs(view.scale / drawn.scale - 1) > 0.001) return true;
+  const want = visibleRect(view, width, height, { x: margin.x / 2, y: margin.y / 2 });
+  const have = visibleRect(drawn, width, height, margin);
+  const minX = Math.max(want.minX, bounds.minX);
+  const maxX = Math.min(want.maxX, bounds.maxX);
+  const minY = Math.max(want.minY, bounds.minY);
+  const maxY = Math.min(want.maxY, bounds.maxY);
+  if (minX > maxX || minY > maxY) return false;
+  return minX < have.minX || maxX > have.maxX || minY < have.minY || maxY > have.maxY;
+}

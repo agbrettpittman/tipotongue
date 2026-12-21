@@ -1,15 +1,26 @@
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type GestureResponderEvent, PanResponder, View } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, G, Image as SvgImage, Line, Text as SvgText, type TextProps } from 'react-native-svg';
+import Svg, { Circle, G, Line, Text as SvgText, type TextProps } from 'react-native-svg';
 
 import { getGraph, type GraphData } from '@/db/relationships';
 import { pickerCircles } from '@/lib/circles';
 import { displayTitle, initials } from '@/lib/display';
-import { fitView, layoutGraph, pickSubgraph, type Point } from '@/lib/graphLayout';
+import {
+  fitView,
+  gestureTransform,
+  layoutGraph,
+  needsRedraw,
+  pickSubgraph,
+  type Point,
+  touchesRect,
+  type View2D,
+  visibleRect,
+} from '@/lib/graphLayout';
 import { CircleSearch } from '@/ui/CircleSearch';
 import { Button, Card, Chip, ChipRow, Empty, T } from '@/ui/components';
-import { colorFor, useTheme } from '@/ui/theme';
+import { colorFor, type Theme, useTheme } from '@/ui/theme';
 import { useData } from '@/ui/useData';
 
 const ME = 'me';
@@ -19,10 +30,11 @@ const MAX_SCALE = 4;
 const TAP_SLOP = 8;
 // Below this zoom, lines are too short for their labels to stay readable.
 const LABEL_MIN_SCALE = 0.8;
+// Extra drawing past each screen edge, as a share of the screen, so a pan doesn't uncover blank space.
+const OVERDRAW = 0.35;
 
 type Node = { id: string; title: string; short: string; role: string | null; photo: string | null; point: Point };
 type Edge = { id: string; a: string; b: string; aLabel: string; bLabel: string };
-type View2D = { scale: number; x: number; y: number };
 
 function buildGraph(data: GraphData, showAll: boolean, circleId: string | null) {
   const all: Edge[] = data.relationships.map((r) => ({
@@ -76,6 +88,171 @@ function HaloText({ halo, haloWidth, children, ...props }: TextProps & { halo: s
   );
 }
 
+type Graph = ReturnType<typeof buildGraph>;
+
+/**
+ * Draws the graph at `view`, plus `margin` past each edge. Photos are images over the drawing, not
+ * part of it: the drawing is one bitmap, and photos inside it are decoded at full size.
+ */
+const GraphCanvas = memo(function GraphCanvas({
+  graph,
+  byId,
+  view,
+  width,
+  height,
+  margin,
+  selected,
+  neighbors,
+  c,
+}: {
+  graph: Graph;
+  byId: Map<string, Node>;
+  view: View2D;
+  width: number;
+  height: number;
+  margin: Point;
+  selected: string | null;
+  neighbors: Set<string>;
+  c: Theme;
+}) {
+  const fontScale = 1 / Math.max(view.scale, 0.6);
+  const showLabels = view.scale >= LABEL_MIN_SCALE;
+  const dim = (id: string) => selected !== null && id !== selected && !neighbors.has(id);
+  const rect = visibleRect(view, width, height, margin);
+  const nodes = graph.nodes.filter((n) => touchesRect(rect, n.point, n.point, R + 40 * fontScale));
+  const edges = graph.edges.filter((e) => {
+    const a = byId.get(e.a);
+    const b = byId.get(e.b);
+    return !!a && !!b && touchesRect(rect, a.point, b.point);
+  });
+  const photoSize = R * 2 * view.scale;
+
+  return (
+    <>
+      <Svg width={width + margin.x * 2} height={height + margin.y * 2}>
+        <G transform={`translate(${view.x + margin.x} ${view.y + margin.y}) scale(${view.scale})`}>
+          {edges.map((e) => {
+            const a = byId.get(e.a)!;
+            const b = byId.get(e.b)!;
+            const lit = selected !== null && (e.a === selected || e.b === selected);
+            return (
+              <Line
+                key={e.id}
+                x1={a.point.x}
+                y1={a.point.y}
+                x2={b.point.x}
+                y2={b.point.y}
+                stroke={lit ? c.primary : c.muted}
+                strokeOpacity={lit ? 0.9 : selected !== null ? 0.15 : 0.45}
+                strokeWidth={(lit ? 2.5 : 1.5) * fontScale}
+              />
+            );
+          })}
+          {nodes.map((n) => {
+            const faded = dim(n.id);
+            const label = initials(n.id === ME ? 'Me' : n.title) ?? '?';
+            return (
+              <G key={n.id}>
+                {/* Opaque backing so lines don't show through faded nodes. */}
+                <Circle cx={n.point.x} cy={n.point.y} r={R} fill={c.bg} />
+                <G opacity={faded ? 0.25 : 1}>
+                  {n.id === selected ? (
+                    <Circle cx={n.point.x} cy={n.point.y} r={R + 4} fill="none" stroke={c.primary} strokeWidth={3} />
+                  ) : null}
+                  <Circle cx={n.point.x} cy={n.point.y} r={R} fill={n.id === ME ? c.primary : colorFor(n.id)} />
+                  {n.photo ? null : (
+                    <SvgText
+                      x={n.point.x}
+                      y={n.point.y + 5}
+                      fill={n.id === ME ? c.primaryText : '#fff'}
+                      fontSize={15}
+                      fontWeight="700"
+                      textAnchor="middle"
+                    >
+                      {label}
+                    </SvgText>
+                  )}
+                  <HaloText
+                    x={n.point.x}
+                    y={n.point.y + R + 4 + 12 * fontScale}
+                    fill={c.text}
+                    halo={c.bg}
+                    haloWidth={3 * fontScale}
+                    fontSize={12 * fontScale}
+                    textAnchor="middle"
+                  >
+                    {n.short}
+                  </HaloText>
+                  {n.role ? (
+                    <HaloText
+                      x={n.point.x}
+                      y={n.point.y + R + 4 + 27 * fontScale}
+                      fill={c.muted}
+                      halo={c.bg}
+                      haloWidth={3 * fontScale}
+                      fontSize={11 * fontScale}
+                      fontStyle="italic"
+                      textAnchor="middle"
+                    >
+                      {n.role.length > 18 ? `${n.role.slice(0, 17)}…` : n.role}
+                    </HaloText>
+                  ) : null}
+                </G>
+              </G>
+            );
+          })}
+          {edges.map((e) => {
+            if (!showLabels || selected === null || (e.a !== selected && e.b !== selected)) return null;
+            const a = byId.get(e.a)!;
+            const b = byId.get(e.b)!;
+            // What the other person is to the selected one, placed nearer the other person.
+            const [from, to, text] = e.a === selected ? [a, b, e.bLabel] : [b, a, e.aLabel];
+            const x = from.point.x + (to.point.x - from.point.x) * 0.6;
+            const y = from.point.y + (to.point.y - from.point.y) * 0.6;
+            return (
+              <HaloText
+                key={`l${e.id}`}
+                x={x}
+                y={y + 4 * fontScale}
+                fill={c.primary}
+                halo={c.bg}
+                haloWidth={4 * fontScale}
+                fontSize={12 * fontScale}
+                fontWeight="600"
+                textAnchor="middle"
+              >
+                {text}
+              </HaloText>
+            );
+          })}
+        </G>
+      </Svg>
+      {nodes.map((n) => {
+        if (!n.photo) return null;
+        const x = view.x + margin.x + n.point.x * view.scale;
+        const y = view.y + margin.y + n.point.y * view.scale;
+        return (
+          <Image
+            key={n.id}
+            source={{ uri: n.photo }}
+            recyclingKey={n.id}
+            contentFit="cover"
+            style={{
+              position: 'absolute',
+              left: x - photoSize / 2,
+              top: y - photoSize / 2,
+              width: photoSize,
+              height: photoSize,
+              borderRadius: photoSize / 2,
+              opacity: dim(n.id) ? 0.25 : 1,
+            }}
+          />
+        );
+      })}
+    </>
+  );
+});
+
 const touchPoints = (e: GestureResponderEvent) =>
   e.nativeEvent.touches.map((t) => ({ x: t.locationX, y: t.locationY }));
 
@@ -111,6 +288,13 @@ export default function WebScreen() {
   }, [graph, byId, focusId, size]);
   const [moved, setMoved] = useState<View2D & { key: string }>({ key: '', ...base });
   const view = moved.key === resetKey ? moved : base;
+  // Where a pan or pinch has moved the view to; drawn by moving the finished drawing until release.
+  const [live, setLive] = useState<(View2D & { key: string }) | null>(null);
+  const shown = live?.key === resetKey ? live : view;
+  // The view the graph was last drawn at; after a short pan the drawing is just moved, not redrawn.
+  const [drawnAt, setDrawnAt] = useState<View2D & { key: string }>({ key: '', ...base });
+  const drawn = drawnAt.key === resetKey ? drawnAt : view;
+  const margin = useMemo(() => ({ x: size.w * OVERDRAW, y: size.h * OVERDRAW }), [size]);
   const [picked, setPicked] = useState<{ key: string; id: string | null }>({ key: '', id: null });
   const selected = picked.key === resetKey ? picked.id : focusId;
 
@@ -123,9 +307,20 @@ export default function WebScreen() {
     return set;
   }, [graph, selected]);
 
-  const latest = useRef({ view, selected, nodes: graph?.nodes ?? [], resetKey });
+  // Everything a node draws: its circle and the name and role under it.
+  const bounds = useMemo(() => {
+    const pts = graph?.nodes.map((n) => n.point) ?? [];
+    return {
+      minX: Math.min(...pts.map((p) => p.x)) - R * 4,
+      maxX: Math.max(...pts.map((p) => p.x)) + R * 4,
+      minY: Math.min(...pts.map((p) => p.y)) - R * 2,
+      maxY: Math.max(...pts.map((p) => p.y)) + R * 4,
+    };
+  }, [graph]);
+
+  const latest = useRef({ view, drawn, margin, bounds, size, selected, nodes: graph?.nodes ?? [], resetKey });
   useLayoutEffect(() => {
-    latest.current = { view, selected, nodes: graph?.nodes ?? [], resetKey };
+    latest.current = { view, drawn, margin, bounds, size, selected, nodes: graph?.nodes ?? [], resetKey };
   });
 
   // The handlers only read `latest` while a gesture runs, never during render.
@@ -135,14 +330,30 @@ export default function WebScreen() {
     let startTouches: { x: number; y: number }[] = [];
     let travel = 0;
     let multi = false;
+    let current: (View2D & { key: string }) | null = null;
 
     const rebase = (e: GestureResponderEvent) => {
-      start = latest.current.view;
+      start = current ?? latest.current.view;
       startTouches = touchPoints(e);
     };
 
+    const move = (next: View2D & { key: string }) => {
+      current = next;
+      setLive(next);
+    };
+
+    const commit = () => {
+      if (current) {
+        const { drawn: was, margin: m, bounds: b, size: sz } = latest.current;
+        setMoved(current);
+        setDrawnAt(needsRedraw(was, current, sz.w, sz.h, m, b) ? current : { key: current.key, ...was });
+      }
+      setLive(null);
+    };
+
     const tap = (x: number, y: number) => {
-      const { view: v, selected: sel, nodes, resetKey: key } = latest.current;
+      const { selected: sel, nodes, resetKey: key } = latest.current;
+      const v = current ?? latest.current.view;
       const wx = (x - v.x) / v.scale;
       const wy = (y - v.y) / v.scale;
       const hit = nodes.find((n) => Math.hypot(n.point.x - wx, n.point.y - wy) <= R * 1.4);
@@ -156,6 +367,7 @@ export default function WebScreen() {
       onPanResponderGrant: (e) => {
         travel = 0;
         multi = false;
+        current = null;
         rebase(e);
       },
       onPanResponderMove: (e) => {
@@ -176,17 +388,19 @@ export default function WebScreen() {
           const m1 = { x: (a1.x + b1.x) / 2, y: (a1.y + b1.y) / 2 };
           const wx = (m0.x - start.x) / start.scale;
           const wy = (m0.y - start.y) / start.scale;
-          setMoved({ key, scale, x: m1.x - wx * scale, y: m1.y - wy * scale });
+          move({ key, scale, x: m1.x - wx * scale, y: m1.y - wy * scale });
         } else if (now.length === 1) {
           const dx = now[0].x - startTouches[0].x;
           const dy = now[0].y - startTouches[0].y;
           travel = Math.max(travel, Math.hypot(dx, dy));
-          setMoved({ key, scale: start.scale, x: start.x + dx, y: start.y + dy });
+          move({ key, scale: start.scale, x: start.x + dx, y: start.y + dy });
         }
       },
       onPanResponderRelease: (e) => {
         if (!multi && travel < TAP_SLOP) tap(e.nativeEvent.locationX, e.nativeEvent.locationY);
+        commit();
       },
+      onPanResponderTerminate: commit,
     });
   });
 
@@ -201,137 +415,40 @@ export default function WebScreen() {
     );
   }
 
-  const fontScale = 1 / Math.max(view.scale, 0.6);
   const sel = selected ? byId.get(selected) : null;
   const showLabels = view.scale >= LABEL_MIN_SCALE;
-  const dim = (id: string) => selected !== null && id !== selected && !neighbors.has(id);
+  const t = gestureTransform(drawn, shown, margin);
 
   return (
     <View style={{ flex: 1 }}>
       <View
-        style={{ flex: 1 }}
+        style={{ flex: 1, overflow: 'hidden' }}
         onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
         {...responder.panHandlers}
       >
-        <View pointerEvents="none" style={{ flex: 1 }}>
-          <Svg width={size.w} height={size.h}>
-            <Defs>
-              {graph.nodes.map((n, i) =>
-                n.photo ? (
-                  <ClipPath key={n.id} id={`clip${i}`}>
-                    <Circle cx={n.point.x} cy={n.point.y} r={R} />
-                  </ClipPath>
-                ) : null,
-              )}
-            </Defs>
-            <G transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
-              {graph.edges.map((e) => {
-                const a = byId.get(e.a);
-                const b = byId.get(e.b);
-                if (!a || !b) return null;
-                const lit = selected !== null && (e.a === selected || e.b === selected);
-                return (
-                  <Line
-                    key={e.id}
-                    x1={a.point.x}
-                    y1={a.point.y}
-                    x2={b.point.x}
-                    y2={b.point.y}
-                    stroke={lit ? c.primary : c.muted}
-                    strokeOpacity={lit ? 0.9 : selected !== null ? 0.15 : 0.45}
-                    strokeWidth={(lit ? 2.5 : 1.5) * fontScale}
-                  />
-                );
-              })}
-              {graph.nodes.map((n, i) => {
-                const faded = dim(n.id);
-                const label = initials(n.id === ME ? 'Me' : n.title) ?? '?';
-                return (
-                  <G key={n.id}>
-                    {/* Opaque backing so lines don't show through faded nodes. */}
-                    <Circle cx={n.point.x} cy={n.point.y} r={R} fill={c.bg} />
-                    <G opacity={faded ? 0.25 : 1}>
-                      {n.id === selected ? (
-                        <Circle cx={n.point.x} cy={n.point.y} r={R + 4} fill="none" stroke={c.primary} strokeWidth={3} />
-                      ) : null}
-                      <Circle cx={n.point.x} cy={n.point.y} r={R} fill={n.id === ME ? c.primary : colorFor(n.id)} />
-                      {n.photo ? (
-                        <SvgImage
-                          x={n.point.x - R}
-                          y={n.point.y - R}
-                          width={R * 2}
-                          height={R * 2}
-                          href={{ uri: n.photo }}
-                          preserveAspectRatio="xMidYMid slice"
-                          clipPath={`url(#clip${i})`}
-                        />
-                      ) : (
-                        <SvgText
-                          x={n.point.x}
-                          y={n.point.y + 5}
-                          fill={n.id === ME ? c.primaryText : '#fff'}
-                          fontSize={15}
-                          fontWeight="700"
-                          textAnchor="middle"
-                        >
-                          {label}
-                        </SvgText>
-                      )}
-                      <HaloText
-                        x={n.point.x}
-                        y={n.point.y + R + 4 + 12 * fontScale}
-                        fill={c.text}
-                        halo={c.bg}
-                        haloWidth={3 * fontScale}
-                        fontSize={12 * fontScale}
-                        textAnchor="middle"
-                      >
-                        {n.short}
-                      </HaloText>
-                      {n.role ? (
-                        <HaloText
-                          x={n.point.x}
-                          y={n.point.y + R + 4 + 27 * fontScale}
-                          fill={c.muted}
-                          halo={c.bg}
-                          haloWidth={3 * fontScale}
-                          fontSize={11 * fontScale}
-                          fontStyle="italic"
-                          textAnchor="middle"
-                        >
-                          {n.role.length > 18 ? `${n.role.slice(0, 17)}…` : n.role}
-                        </HaloText>
-                      ) : null}
-                    </G>
-                  </G>
-                );
-              })}
-              {graph.edges.map((e) => {
-                if (!showLabels || selected === null || (e.a !== selected && e.b !== selected)) return null;
-                const a = byId.get(e.a)!;
-                const b = byId.get(e.b)!;
-                // What the other person is to the selected one, placed nearer the other person.
-                const [from, to, text] = e.a === selected ? [a, b, e.bLabel] : [b, a, e.aLabel];
-                const x = from.point.x + (to.point.x - from.point.x) * 0.6;
-                const y = from.point.y + (to.point.y - from.point.y) * 0.6;
-                return (
-                  <HaloText
-                    key={`l${e.id}`}
-                    x={x}
-                    y={y + 4 * fontScale}
-                    fill={c.primary}
-                    halo={c.bg}
-                    haloWidth={4 * fontScale}
-                    fontSize={12 * fontScale}
-                    fontWeight="600"
-                    textAnchor="middle"
-                  >
-                    {text}
-                  </HaloText>
-                );
-              })}
-            </G>
-          </Svg>
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: -margin.x,
+            top: -margin.y,
+            width: size.w + margin.x * 2,
+            height: size.h + margin.y * 2,
+            transformOrigin: [0, 0, 0],
+            transform: [{ translateX: t.translateX }, { translateY: t.translateY }, { scale: t.scale }],
+          }}
+        >
+          <GraphCanvas
+            graph={graph}
+            byId={byId}
+            view={drawn}
+            width={size.w}
+            height={size.h}
+            margin={margin}
+            selected={selected}
+            neighbors={neighbors}
+            c={c}
+          />
         </View>
       </View>
 
@@ -357,7 +474,14 @@ export default function WebScreen() {
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 12 }}>
           {circle ? null : <Chip label="Everyone" active={showAll} onPress={() => setShowAll((s) => !s)} />}
-          <Chip label="Fit" onPress={() => setMoved({ key: resetKey, ...fitView(graph.nodes.map((n) => n.point), size.w, size.h, R + 24) })} />
+          <Chip
+            label="Fit"
+            onPress={() => {
+              const fit = { key: resetKey, ...fitView(graph.nodes.map((n) => n.point), size.w, size.h, R + 24) };
+              setMoved(fit);
+              setDrawnAt(fit);
+            }}
+          />
         </View>
       </View>
 
