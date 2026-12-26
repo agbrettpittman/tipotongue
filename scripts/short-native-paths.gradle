@@ -1,0 +1,8 @@
+// Keeps the app's native build files under Windows' 260-character path limit.
+allprojects {
+  afterEvaluate { p ->
+    if (p.name == 'app' && p.hasProperty('android')) {
+      p.android.externalNativeBuild.cmake.buildStagingDirectory = new File('C:/cx')
+    }
+  }
+}

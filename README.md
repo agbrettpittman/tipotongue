@@ -36,9 +36,9 @@ npx expo run:android
 
 Schema changes go in a **new** entry at the end of `MIGRATIONS` in `src/db/migrations.ts`. Never edit one that has shipped.
 
-## Releasing (GitHub Actions → APK)
+## Releasing
 
-Pushing a tag like `v0.1.0` runs `.github/workflows/release.yml`, which tests, builds a signed release APK, and attaches it to a GitHub Release. Install and update on your phone with [Obtainium](https://github.com/ImranR98/Obtainium) pointed at the repo.
+Releases are built on a Windows PC and published to GitHub Releases. Install and update on your phone with [Obtainium](https://github.com/ImranR98/Obtainium) pointed at the repo. APKs are for 64-bit ARM phones only (`arm64-v8a`), which keeps builds fast.
 
 ### One-time: create a signing key
 
@@ -46,7 +46,7 @@ Pushing a tag like `v0.1.0` runs `.github/workflows/release.yml`, which tests, b
 keytool -genkeypair -v -storetype PKCS12 -keystore tipotongue-release.jks -alias tipotongue -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-Add these repository secrets (Settings → Secrets and variables → Actions):
+For the GitHub backup build, add these repository secrets (Settings → Secrets and variables → Actions):
 
 | Secret | Value |
 |---|---|
@@ -59,14 +59,27 @@ Add these repository secrets (Settings → Secrets and variables → Actions):
 
 The `.jks` file is git-ignored. Don't commit it.
 
-### Cutting a release
+### One-time: set up the PC
 
-```sh
-git tag v0.1.0
-git push origin v0.1.0
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-signing.ps1
 ```
 
-`versionCode` comes from the workflow run number, so every build is installable as an update.
+It asks for the `.jks` file and its password, checks them against the latest release, and saves both in `%USERPROFILE%\.tipotongue`, outside the repo. The password is encrypted for your Windows account on that PC. You also need Node, JDK 17, the Android SDK and a signed-in `gh`.
+
+### Cutting a release
+
+Commit and push, then:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\release.ps1 0.2.6
+```
+
+It tests, builds and signs the latest commit in `C:\tipo` (a short path, because of Windows' 260-character limit), then creates the tag and the release. `-DryRun` does everything except publish.
+
+**Without the PC:** GitHub → Actions → Release APK → Run workflow, and enter the version.
+
+`versionCode` comes from the version (0.2.6 → 206), so every newer version installs as an update.
 
 ## Backups
 

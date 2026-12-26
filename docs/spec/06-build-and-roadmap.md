@@ -25,9 +25,8 @@ No backend. FastAPI only comes in if sync or a desktop client ever becomes a goa
 
 ## Distribution (Android, from GitHub)
 
-- Build the APK **locally on GitHub Actions** (`npx expo prebuild` + Gradle `assembleRelease`). This avoids EAS cloud build quotas.
-- Signing keystore stored as an encrypted GitHub secret. **Risk:** if the keystore is lost, Android refuses to install updates over the existing app, so you'd have to uninstall, which wipes the data unless you restore a backup. Keep an offline copy of the keystore.
-- Tag `v*`, then the workflow builds, signs and attaches `app-release.apk` to a GitHub Release.
+- Build the APK on a Windows PC with `scripts/release.ps1` (`npx expo prebuild` + Gradle `assembleRelease`, `arm64-v8a` only), which also signs it and publishes a GitHub Release. The same build can be started by hand in GitHub Actions as a backup. This avoids EAS cloud build quotas.
+- Signing keystore kept in `%USERPROFILE%\.tipotongue` with its password encrypted for that Windows account, and as an encrypted GitHub secret for the backup build. **Risk:** if the keystore is lost, Android refuses to install updates over the existing app, so you'd have to uninstall, which wipes the data unless you restore a backup. Keep an offline copy of the keystore.
 - On the phone: install **Obtainium** and point it at the repo, so you get update notifications straight from GitHub Releases.
 - The repo can be private; Obtainium supports a GitHub token for private repos.
 
