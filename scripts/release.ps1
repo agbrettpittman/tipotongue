@@ -61,7 +61,7 @@ if ($checks | Where-Object { $_.ExitCode -ne 0 }) { throw 'The typecheck or test
 Write-Step 'Building'
 $env:CI = '1'
 $env:APP_VERSION = $Version
-if (-not $env:ANDROID_HOME) { $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+$env:ANDROID_HOME = Get-AndroidSdk
 Invoke-Native 'npx.cmd' @('expo', 'prebuild', '--platform', 'android', '--no-install', '--clean')
 Set-Location android
 Invoke-Native '.\gradlew.bat' @('assembleRelease', "-PreactNativeArchitectures=$abi", '--no-daemon', '--quiet', '--console=plain', '-I', (Join-Path $build 'scripts\short-native-paths.gradle'))

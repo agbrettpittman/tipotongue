@@ -10,8 +10,19 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments) {
   if ($LASTEXITCODE -ne 0) { throw "$(Split-Path $Exe -Leaf) failed with exit code $LASTEXITCODE" }
 }
 
+# An SDK installed from inside the Claude desktop app lands in the app's private copy of
+# LOCALAPPDATA, which other terminals only see under Packages.
+function Get-AndroidSdk {
+  $candidates = @($env:ANDROID_HOME, "$env:LOCALAPPDATA\Android\Sdk", "$env:LOCALAPPDATA\Packages\Claude_*\LocalCache\Local\Android\Sdk")
+  foreach ($candidate in $candidates | Where-Object { $_ }) {
+    $sdk = Get-Item $candidate -ErrorAction SilentlyContinue | Where-Object { Test-Path "$_\build-tools" } | Select-Object -First 1
+    if ($sdk) { return $sdk.FullName }
+  }
+  throw 'No Android SDK found. Install it, or set ANDROID_HOME.'
+}
+
 function Get-ApkSigner {
-  $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+  $sdk = Get-AndroidSdk
   $tools = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory |
     Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
   if (-not $tools) { throw "No Android build-tools found in $sdk" }
