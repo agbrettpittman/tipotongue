@@ -235,6 +235,10 @@ export async function listPeople(q: ListQuery = {}): Promise<PersonListRow[]> {
 
 // Links
 
+export async function phoneAndEmailLinks(): Promise<Pick<Link, 'person_id' | 'kind' | 'value'>[]> {
+  return db().getAllAsync("SELECT person_id, kind, value FROM link WHERE kind IN ('phone', 'email')");
+}
+
 export async function addLink(personId: string, kind: LinkKind, value: string, label?: string | null): Promise<void> {
   await db().runAsync(
     'INSERT INTO link (id, person_id, kind, value, label) VALUES (?, ?, ?, ?, ?)',

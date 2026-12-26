@@ -237,7 +237,8 @@ export default function PersonScreen() {
     const contactKey = person.phone_contact_id!;
     const plan = await prepareContactPush(contactKey, person, links);
     if (!plan) return Alert.alert('Could not read the phone contact', 'Check that it still exists and that contacts permission is on.');
-    if (isEmptyPush(plan)) return Alert.alert('Already up to date', 'The phone contact already has this name, photo, and every phone number and email here.');
+    if (!plan.editable) return Alert.alert('Can’t be edited', `This contact is only stored in ${plan.skipped}, which doesn’t accept changes from other apps.`);
+    if (isEmptyPush(plan)) return Alert.alert('Already up to date', 'Every copy of the phone contact already has this name, photo, and every phone number and email here.');
     Alert.alert(
       'Update phone contact?',
       `${describeContactPush(plan).join('\n')}\n\nNothing is removed from the contact. If it syncs with an account (Google, Exchange), the change goes there too.`,

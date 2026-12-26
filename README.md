@@ -29,6 +29,7 @@ npx expo run:android
 |---|---|
 | `src/app/` | Screens (Expo Router): People, Due, Settings tabs; `add` quick-add; `person/[id]` detail; field and tag managers |
 | `src/person/` | Detail-screen pieces: field editors, add-field picker, sheets (log contact, reminder, link, tags) |
+| `modules/phone-contacts/` | Android module that reads and edits each account's copy of a phone contact |
 | `src/db/` | SQLite schema/migrations and data access (`people`, `fields`, `tags`, `reminders`, `settings`) |
 | `src/lib/` | Pure logic (`dates`, `reminders`, `digest`, `display`, `links`) and device integrations (`contacts`, `notifications`, `photos`, `backup`, `location`) |
 | `src/ui/` | Theme, shared components, `useData` hook |

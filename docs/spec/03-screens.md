@@ -89,7 +89,7 @@ How everyone connects to each other and to you.
 - **Relationship labels:** rename, merge, delete (also deletes the relationships that use it).
 - **Reminders:** digest time (default 9:00), default interval and variation for new rules.
 - **Backup & export:** see [06](06-build-and-roadmap.md#backup).
-- **Import from phone contacts:** see [05](05-integrations.md#phone-contacts).
+- **Phone contacts:** import people, or tie loose contacts to someone; see [05](05-integrations.md#phone-contacts).
 - **Import from Obsidian:** see [05](05-integrations.md#obsidian-import).
 - **Theme:** follow system / light / dark.
 - **Updates:** once a day when the app opens, it asks GitHub for the latest release (no account or personal data involved). If it's newer than this install, Settings gets a badge and a card at the top; **Download** opens the APK in the browser, and Android installs it over the old one with your data kept. **About** shows the version; tap it to check now.

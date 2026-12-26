@@ -58,6 +58,7 @@ One device and no sync means the phone is the only copy, so backup is phase 1, n
 - Links (stored + tap to open)
 - Link phone contacts (numbers, call/text actions, contact photo as photo source, "Create phone contact")
 - Import from phone contacts (pick some or all)
+- Loose contacts: tie phone contacts no one is linked to
 - Relationships between people and you, with custom labels and a Web view
 - Bulk delete from search results; nameless phone contacts hidden on import
 - Update check against GitHub releases, with a download link

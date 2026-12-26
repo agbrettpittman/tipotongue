@@ -1,9 +1,17 @@
 import { Contact, ContactField, requestPermissionsAsync } from 'expo-contacts';
 import { Linking } from 'react-native';
 
-import { createPeople, linkedContactIds, type PersonInput, updatePerson } from '@/db/people';
-import type { Link, Person } from '@/db/types';
+import {
+  createPeople,
+  linkedContactIds,
+  listPeople,
+  type PersonInput,
+  phoneAndEmailLinks,
+  updatePerson,
+} from '@/db/people';
+import type { Link, Person, PersonListRow } from '@/db/types';
 
+import PhoneContacts, { type ContactCopy, type CopyEdit } from '../../modules/phone-contacts';
 import { storePhoto } from './photos';
 
 export type LinkedContactInfo = {
@@ -18,6 +26,11 @@ export type ImportableContact = {
   name: string | null;
   detail: string | null;
 };
+
+const lastDigits = (n: string) => n.replace(/\D/g, '').slice(-10);
+const emailKey = (e: string) => e.trim().toLowerCase();
+const uniqueBy = <V>(values: V[], key: (v: V) => string) =>
+  values.filter((v, i) => values.findIndex((x) => key(x) === key(v)) === i);
 
 const PHOTO_REFRESH_MS = 7 * 86_400_000;
 const IMPORT_CHUNK = 50;
@@ -54,12 +67,17 @@ export async function getContactInfo(contactId: string): Promise<LinkedContactIn
       ContactField.EMAILS,
       ContactField.IMAGE,
     ] as const);
+    // Each linked copy of the contact can hold the same number or email.
     return {
       fullName: details.fullName ?? null,
-      phones: (details.phones ?? []).filter((p) => p.number).map((p) => ({ label: p.label ?? null, number: p.number! })),
-      emails: (details.emails ?? [])
-        .filter((e) => e.address)
-        .map((e) => ({ label: e.label ?? null, address: e.address! })),
+      phones: uniqueBy(
+        (details.phones ?? []).filter((p) => p.number).map((p) => ({ label: p.label ?? null, number: p.number! })),
+        (p) => lastDigits(p.number) || p.number,
+      ),
+      emails: uniqueBy(
+        (details.emails ?? []).filter((e) => e.address).map((e) => ({ label: e.label ?? null, address: e.address! })),
+        (e) => emailKey(e.address),
+      ),
       image: details.image ?? null,
     };
   } catch {
@@ -72,8 +90,14 @@ export async function pickAndLinkContact(person: Person): Promise<boolean> {
   if (!(await ensureContactsPermission())) return false;
   const picked = await Contact.presentPicker();
   if (!picked) return false;
-  const info = await getContactInfo(picked.id);
-  const patch: Parameters<typeof updatePerson>[1] = { phone_contact_id: picked.id };
+  await linkContact(person, picked.id);
+  return true;
+}
+
+/** Links the contact, taking its name and photo when the person has none. */
+async function linkContact(person: Person, contactId: string): Promise<void> {
+  const info = await getContactInfo(contactId);
+  const patch: Parameters<typeof updatePerson>[1] = { phone_contact_id: contactId };
   const name = info && contactName(info.fullName, info.phones, info.emails);
   if (!person.name?.trim() && name) patch.name = name;
   if (info?.image && (person.photo_source === 'none' || !person.photo_path)) {
@@ -82,7 +106,6 @@ export async function pickAndLinkContact(person: Person): Promise<boolean> {
     patch.photo_refreshed_at = new Date().toISOString();
   }
   await updatePerson(person.id, patch);
-  return true;
 }
 
 /** Android falls back to the number or email as a nameless contact's display name. */
@@ -223,94 +246,291 @@ export async function createPhoneContact(person: Person, links: Link[]): Promise
   });
 }
 
-/** What "Update phone contact" would change. It only adds numbers and emails, never removes them. */
+const ACCOUNT_LABELS: [RegExp, string][] = [
+  [/\bsim\d*\b/i, 'SIM'],
+  [/^com\.google$/, 'Google'],
+  [/^vnd\.sec\.contact\.phone$/, 'Phone'],
+  [/^com\.osp\.app\.signin$/, 'Samsung account'],
+  [/whatsapp/i, 'WhatsApp'],
+  [/telegram/i, 'Telegram'],
+  [/securesms/i, 'Signal'],
+  [/exchange/i, 'Exchange'],
+  [/outlook/i, 'Outlook'],
+];
+
+/** Where a copy is stored, as people know it. */
+export function accountLabel(type: string | null): string {
+  if (!type) return 'Phone';
+  return ACCOUNT_LABELS.find(([pattern]) => pattern.test(type))?.[1] ?? type;
+}
+
+/** "Google ×2, Samsung account" */
+export function accountSummary(copies: Pick<ContactCopy, 'accountType'>[]): string {
+  const counts = new Map<string, number>();
+  for (const copy of copies) {
+    const label = accountLabel(copy.accountType);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label)).join(', ');
+}
+
+/**
+ * What "Update phone contact" would change. One contact is often several linked copies, one per
+ * account, and each is brought up to date. It only adds numbers and emails, never removes them.
+ */
 export type ContactPush = {
-  name: { givenName: string; familyName: string | null; from: string | null; to: string } | null;
+  name: { givenName: string; familyName: string | null; from: string[]; to: string } | null;
   /** A photo set in the app (not one that came from the contact). */
   photo: string | null;
-  phones: { label: string; number: string }[];
-  emails: { label: string; address: string }[];
+  phones: string[];
+  emails: string[];
+  edits: CopyEdit[];
+  /** Where the copies being changed are stored, and the ones that can't be. */
+  changes: string;
+  skipped: string;
+  editable: number;
 };
 
-type ContactNow = {
-  givenName?: string | null;
-  familyName?: string | null;
-  phones: { number?: string | null }[];
-  emails: { address?: string | null }[];
-};
+const tidy = (s: string | null | undefined) => s?.trim().replace(/\s+/g, ' ') || null;
+const joinName = (...parts: (string | null)[]) => tidy(parts.filter(Boolean).join(' '));
 
-const lastDigits = (n: string) => n.replace(/\D/g, '').slice(-10);
+/** A middle name or title only the phone has doesn't count as a different name. */
+const hasName = (copy: ContactCopy, wanted: string) =>
+  [
+    tidy(copy.displayName),
+    joinName(copy.givenName, copy.middleName, copy.familyName),
+    joinName(copy.givenName, copy.familyName),
+  ].includes(wanted);
 
 export function planContactPush(
   person: Pick<Person, 'name' | 'photo_path' | 'photo_source'>,
   links: Pick<Link, 'kind' | 'value' | 'label'>[],
-  now: ContactNow,
+  copies: ContactCopy[],
 ): ContactPush {
-  const name = person.name;
-  const wanted = name?.trim().replace(/\s+/g, ' ');
-  const current = [now.givenName, now.familyName].map((s) => s?.trim()).filter(Boolean).join(' ') || null;
-  let push: ContactPush['name'] = null;
-  if (wanted && wanted !== current) {
-    const { givenName, familyName } = splitName(wanted);
-    push = { givenName: givenName!, familyName, from: current, to: wanted };
-  }
-
-  const phones = new Set(now.phones.map((p) => lastDigits(p.number ?? '')).filter(Boolean));
-  const emails = new Set(now.emails.map((e) => e.address?.trim().toLowerCase()).filter(Boolean));
+  const editable = copies.filter((copy) => !copy.readOnly);
+  const wanted = tidy(person.name);
   const photo = person.photo_source === 'local' && person.photo_path ? person.photo_path : null;
-  const plan: ContactPush = { name: push, photo, phones: [], emails: [] };
-  for (const l of links) {
-    const value = l.value.trim();
-    if (l.kind === 'phone') {
-      const key = lastDigits(value);
-      if (!key || phones.has(key)) continue;
-      phones.add(key);
-      plan.phones.push({ label: l.label ?? 'mobile', number: value });
-    } else if (l.kind === 'email') {
-      const key = value.toLowerCase();
-      if (!key || emails.has(key)) continue;
-      emails.add(key);
-      plan.emails.push({ label: l.label ?? 'home', address: value });
-    }
-  }
-  return plan;
+
+  const missing = (kind: 'phone' | 'email', has: string[], key: (v: string) => string) => {
+    const seen = new Set(has.map(key));
+    return links
+      .filter((l) => l.kind === kind)
+      .map((l) => ({ value: l.value.trim(), label: l.label }))
+      .filter(({ value }) => {
+        const k = key(value);
+        if (!k || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+  };
+
+  const edits = editable
+    .map((copy) => ({
+      id: copy.id,
+      setName: !!wanted && !hasName(copy, wanted),
+      setPhoto: !!photo,
+      phones: missing('phone', copy.phones, lastDigits),
+      emails: missing('email', copy.emails, emailKey),
+    }))
+    .filter((e) => e.setName || e.setPhoto || e.phones.length || e.emails.length);
+
+  const editing = new Set(edits.map((e) => e.id));
+  const renaming = new Set(edits.filter((e) => e.setName).map((e) => e.id));
+  const oldNames = editable
+    .filter((copy) => renaming.has(copy.id))
+    .map((copy) => tidy(copy.displayName) ?? joinName(copy.givenName, copy.middleName, copy.familyName));
+  return {
+    name: renaming.size
+      ? {
+          givenName: splitName(wanted).givenName!,
+          familyName: splitName(wanted).familyName,
+          from: [...new Set(oldNames.filter((n) => n !== null))],
+          to: wanted!,
+        }
+      : null,
+    photo: edits.length ? photo : null,
+    phones: [...new Set(edits.flatMap((e) => e.phones.map((p) => p.value)))],
+    emails: [...new Set(edits.flatMap((e) => e.emails.map((x) => x.value)))],
+    edits,
+    changes: accountSummary(editable.filter((copy) => editing.has(copy.id))),
+    skipped: accountSummary(copies.filter((copy) => copy.readOnly)),
+    editable: editable.length,
+  };
 }
 
-export const isEmptyPush = (p: ContactPush) => !p.name && !p.photo && p.phones.length === 0 && p.emails.length === 0;
+export const isEmptyPush = (p: ContactPush) => p.edits.length === 0;
+
+function pushScope(changing: number, editable: number): string {
+  if (editable === 1) return 'Stored in';
+  return changing === editable ? `Changes all ${editable} copies` : `Changes ${changing} of ${editable} copies`;
+}
 
 export function describeContactPush(p: ContactPush): string[] {
+  const n = p.edits.length;
   return [
-    ...(p.name ? [p.name.from ? `Name: ${p.name.from} → ${p.name.to}` : `Name: ${p.name.to}`] : []),
+    ...(p.name ? [p.name.from.length ? `Name: ${p.name.from.join(' / ')} → ${p.name.to}` : `Name: ${p.name.to}`] : []),
     ...(p.photo ? ['Photo: use the one from here'] : []),
-    ...p.phones.map((x) => `Add phone ${x.number}`),
-    ...p.emails.map((x) => `Add email ${x.address}`),
+    ...p.phones.map((x) => `Add phone ${x}`),
+    ...p.emails.map((x) => `Add email ${x}`),
+    ...(n ? ['', `${pushScope(n, p.editable)}: ${p.changes}`] : []),
+    ...(p.skipped ? [`Can’t be edited, left as is: ${p.skipped}`] : []),
   ];
 }
 
-/** Reads the linked contact and works out what to send. Null when the contact can't be read. */
+/** Reads every copy of the linked contact and works out what to send. Null when the contact can't be read. */
 export async function prepareContactPush(contactId: string, person: Person, links: Link[]): Promise<ContactPush | null> {
   if (!(await ensureContactsPermission())) return null;
   try {
-    const now = await new Contact(contactId).getDetails([
-      ContactField.GIVEN_NAME,
-      ContactField.FAMILY_NAME,
-      ContactField.PHONES,
-      ContactField.EMAILS,
-    ] as const);
-    return planContactPush(person, links, { ...now, phones: now.phones ?? [], emails: now.emails ?? [] });
+    const copies = await PhoneContacts.getCopies(contactId);
+    return copies.length ? planContactPush(person, links, copies) : null;
   } catch {
     return null;
   }
 }
 
 export async function applyContactPush(person: Person, contactId: string, p: ContactPush): Promise<void> {
-  const contact = new Contact(contactId);
-  if (p.name) await contact.patch({ givenName: p.name.givenName, familyName: p.name.familyName });
-  if (p.photo) {
-    await contact.setImage(p.photo);
+  const name = p.name && { givenName: p.name.givenName, familyName: p.name.familyName };
+  const newId = await PhoneContacts.updateCopies(contactId, p.edits, name, p.photo);
+  await updatePerson(person.id, {
+    ...(newId === contactId ? {} : { phone_contact_id: newId }),
     // The two now match, so the next update doesn't offer the photo again.
-    await updatePerson(person.id, { photo_source: 'phone_contact', photo_refreshed_at: new Date().toISOString() });
+    ...(p.photo ? { photo_source: 'phone_contact' as const, photo_refreshed_at: new Date().toISOString() } : {}),
+  });
+}
+
+/** A phone contact no person is linked to, with all its copies. */
+export type LooseContact = {
+  id: string;
+  name: string | null;
+  phones: string[];
+  emails: string[];
+  /** Other things it holds, in words: "photo", "note". */
+  other: string[];
+  copies: ContactCopy[];
+};
+
+const OTHER_LABELS: Record<string, string> = {
+  'vnd.android.cursor.item/photo': 'photo',
+  'vnd.android.cursor.item/note': 'note',
+  'vnd.android.cursor.item/postal-address_v2': 'address',
+  'vnd.android.cursor.item/organization': 'work',
+  'vnd.android.cursor.item/website': 'website',
+  'vnd.android.cursor.item/contact_event': 'dates',
+  'vnd.android.cursor.item/nickname': 'nickname',
+  'vnd.android.cursor.item/relation': 'relation',
+  'vnd.android.cursor.item/im': 'chat name',
+};
+
+export function looseContacts(copies: ContactCopy[], linked: Set<string>): LooseContact[] {
+  const byContact = new Map<string, ContactCopy[]>();
+  for (const copy of copies) {
+    if (linked.has(copy.contactId)) continue;
+    byContact.set(copy.contactId, [...(byContact.get(copy.contactId) ?? []), copy]);
   }
-  for (const phone of p.phones) await contact.addPhone(phone);
-  for (const email of p.emails) await contact.addEmail(email);
+  return [...byContact].map(([id, own]) => ({
+    id,
+    name: own.map((copy) => tidy(copy.displayName)).find(Boolean) ?? null,
+    phones: uniqueBy(own.flatMap((copy) => copy.phones), lastDigits),
+    emails: uniqueBy(own.flatMap((copy) => copy.emails), emailKey),
+    other: [...new Set(own.flatMap((copy) => copy.otherTypes.flatMap((t) => OTHER_LABELS[t] ?? [])))],
+    copies: own,
+  }));
+}
+
+export type MatchablePerson = { id: string; name: string | null; phones: string[]; emails: string[] };
+export type PersonMatch = { personId: string; reason: string };
+
+const MATCH_LIMIT = 3;
+const nameKey = (n: string | null) => tidy(n)?.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '') ?? '';
+
+/**
+ * Finds the people a contact probably belongs to, best first: same number or email, same name, then
+ * same first and last name. Indexes everyone once, since a phone can hold thousands of contacts.
+ */
+export function personMatcher(people: MatchablePerson[]) {
+  const index = new Map<string, Set<string>>();
+  const add = (key: string, id: string) => index.set(key, (index.get(key) ?? new Set()).add(id));
+  const phoneKeys = (phones: string[]) => phones.map(lastDigits).filter((d) => d.length >= 7).map((d) => `phone:${d}`);
+  const emailKeys = (emails: string[]) => emails.map((e) => `email:${emailKey(e)}`);
+  const nameKeys = (name: string | null) => {
+    const key = nameKey(name);
+    const words = key.split(' ');
+    return { same: key && `name:${key}`, similar: words.length > 1 ? `ends:${words[0]} ${words.at(-1)}` : '' };
+  };
+  for (const p of people) {
+    const { same, similar } = nameKeys(p.name);
+    for (const key of [...phoneKeys(p.phones), ...emailKeys(p.emails), same, similar]) if (key) add(key, p.id);
+  }
+
+  return (contact: Pick<LooseContact, 'name' | 'phones' | 'emails'>): PersonMatch[] => {
+    const { same, similar } = nameKeys(contact.name);
+    const found = new Map<string, { score: number; reasons: string[] }>();
+    const collect = (keys: string[], score: number, reason: string) => {
+      for (const id of new Set(keys.flatMap((key) => [...(index.get(key) ?? [])]))) {
+        const match = found.get(id) ?? { score: 0, reasons: [] };
+        if (reason === 'similar name' && match.reasons.includes('same name')) continue;
+        found.set(id, { score: match.score + score, reasons: [...match.reasons, reason] });
+      }
+    };
+    collect(phoneKeys(contact.phones), 4, 'same number');
+    collect(emailKeys(contact.emails), 4, 'same email');
+    collect([same], 2, 'same name');
+    collect([similar], 1, 'similar name');
+    return [...found]
+      .sort(([, a], [, b]) => b.score - a.score)
+      .slice(0, MATCH_LIMIT)
+      .map(([personId, { reasons }]) => ({ personId, reason: reasons.join(', ') }));
+  };
+}
+
+export type LooseMatch = LooseContact & { matches: PersonMatch[] };
+
+/** Likely matches first, then by name, with nameless ones last. */
+export function sortLoose(list: LooseMatch[]): LooseMatch[] {
+  return [...list].sort(
+    (a, b) =>
+      Number(!a.matches.length) - Number(!b.matches.length) ||
+      Number(!a.name) - Number(!b.name) ||
+      (a.name ?? '').localeCompare(b.name ?? '', undefined, { sensitivity: 'base' }),
+  );
+}
+
+export async function listLooseContacts(): Promise<{ contacts: LooseMatch[]; people: PersonListRow[] }> {
+  const [copies, linked, active, archived, links] = await Promise.all([
+    PhoneContacts.getCopies(null),
+    linkedContactIds(),
+    listPeople({ sort: 'name' }),
+    listPeople({ sort: 'name', archived: true }),
+    phoneAndEmailLinks(),
+  ]);
+  const people = [...active, ...archived];
+  const byContact = new Map<string, ContactCopy[]>();
+  for (const copy of copies) {
+    if (linked.has(copy.contactId)) byContact.set(copy.contactId, [...(byContact.get(copy.contactId) ?? []), copy]);
+  }
+  const byPerson = new Map<string, typeof links>();
+  for (const l of links) byPerson.set(l.person_id, [...(byPerson.get(l.person_id) ?? []), l]);
+  const matchable = people.map((p) => {
+    const own = (p.phone_contact_id && byContact.get(p.phone_contact_id)) || [];
+    const values = (kind: string) => (byPerson.get(p.id) ?? []).filter((l) => l.kind === kind).map((l) => l.value);
+    return {
+      id: p.id,
+      name: p.name,
+      phones: [...values('phone'), ...own.flatMap((copy) => copy.phones)],
+      emails: [...values('email'), ...own.flatMap((copy) => copy.emails)],
+    };
+  });
+  const match = personMatcher(matchable);
+  const contacts = looseContacts(copies, linked).map((x) => ({ ...x, matches: match(x) }));
+  return { contacts: sortLoose(contacts), people };
+}
+
+/**
+ * Makes a loose contact part of the person: joins it to their linked contact, so Android shows one
+ * contact, or links it when they have none (or theirs is gone).
+ */
+export async function tieContact(person: Person, looseId: string): Promise<void> {
+  const own = person.phone_contact_id;
+  if (!own || (await PhoneContacts.getCopies(own)).length === 0) return linkContact(person, looseId);
+  await updatePerson(person.id, { phone_contact_id: await PhoneContacts.joinContacts([own, looseId]) });
 }

@@ -1,19 +1,40 @@
+import type { ContactCopy } from '../../../modules/phone-contacts';
 import {
+  accountSummary,
+  applyContactPush,
   contactName,
   deletePhoneContacts,
   describeContactPush,
   filterContacts,
+  getContactInfo,
   importableContacts,
   importContacts,
   isEmptyPush,
+  looseContacts,
+  personMatcher,
   planContactPush,
+  sortLoose,
   splitName,
+  tieContact,
 } from '../contacts';
 
 const mockPhone: Record<string, { fullName?: string; image?: string; phones?: { number: string }[] }> = {};
 const mockCreated: Record<string, unknown>[][] = [];
 const mockLinked = new Set<string>();
 const mockLocked = new Set<string>();
+const mockGetCopies = jest.fn();
+const mockUpdateCopies = jest.fn();
+const mockJoinContacts = jest.fn();
+const mockUpdatePerson = jest.fn();
+
+jest.mock('../../../modules/phone-contacts', () => ({
+  __esModule: true,
+  default: {
+    getCopies: (...args: unknown[]) => mockGetCopies(...args),
+    updateCopies: (...args: unknown[]) => mockUpdateCopies(...args),
+    joinContacts: (...args: unknown[]) => mockJoinContacts(...args),
+  },
+}));
 
 jest.mock('expo-contacts', () => ({
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
@@ -42,7 +63,9 @@ jest.mock('@/db/people', () => ({
   createPeople: jest.fn(async (inputs: Record<string, unknown>[]) => {
     if (inputs.length) mockCreated.push(inputs);
   }),
-  updatePerson: jest.fn(),
+  updatePerson: (...args: unknown[]) => mockUpdatePerson(...args),
+  listPeople: jest.fn(async () => []),
+  phoneAndEmailLinks: jest.fn(async () => []),
 }));
 
 beforeEach(() => {
@@ -50,7 +73,27 @@ beforeEach(() => {
   mockCreated.length = 0;
   mockLinked.clear();
   mockLocked.clear();
+  jest.clearAllMocks();
 });
+
+const copy = (id: string, over: Partial<ContactCopy> = {}): ContactCopy => ({
+  id,
+  contactId: '1',
+  accountType: 'com.google',
+  accountName: 'me',
+  readOnly: false,
+  displayName: null,
+  givenName: null,
+  middleName: null,
+  familyName: null,
+  phones: [],
+  emails: [],
+  otherTypes: [],
+  ...over,
+});
+const named = (id: string, givenName: string, familyName: string, over: Partial<ContactCopy> = {}) =>
+  copy(id, { givenName, familyName, displayName: `${givenName} ${familyName}`, ...over });
+const person = (over: object) => ({ id: 'p', name: null, photo_path: null, photo_source: 'none', phone_contact_id: null, ...over }) as Parameters<typeof tieContact>[0];
 
 test('importable contacts leave out linked ones and sort nameless last', () => {
   const list = importableContacts(
@@ -89,6 +132,11 @@ test('a display name that is only the number or email counts as no name', () => 
   expect(contactName('a@b.co', [], [{ address: 'a@b.co' }])).toBeNull();
   expect(contactName('  Ann ', [{ number: '555-0100' }])).toBe('Ann');
   expect(contactName('', [])).toBeNull();
+});
+
+test('a number stored in several copies of a contact is listed once', async () => {
+  mockPhone.a = { fullName: 'Ann', phones: [{ number: '555-010-1234' }, { number: '+1 5550101234' }, { number: '555-0199' }] };
+  expect((await getContactInfo('a'))?.phones.map((p) => p.number)).toEqual(['555-010-1234', '555-0199']);
 });
 
 test('nameless contacts import without a name', async () => {
@@ -137,43 +185,133 @@ test('deleting phone contacts counts only the ones still there afterwards', asyn
   expect(await deletePhoneContacts([])).toBe(0);
 });
 
-test('pushing to a contact renames it and adds only missing numbers and emails', () => {
+test('an update covers every copy, each with only what it is missing', () => {
   const links = [
     { kind: 'phone' as const, value: '(555) 010-1234', label: null },
     { kind: 'phone' as const, value: '555-0199', label: 'work' },
     { kind: 'email' as const, value: 'Ava@Example.com', label: null },
-    { kind: 'email' as const, value: 'new@example.com', label: null },
     { kind: 'instagram' as const, value: '@ava', label: null },
   ];
-  const plan = planContactPush({ name: 'Ava  Marie Lee', photo_path: 'file:///photos/ava.jpg', photo_source: 'local' }, links, {
-    givenName: 'Ava',
-    familyName: null,
-    phones: [{ number: '+1 555 010 1234' }],
-    emails: [{ address: 'ava@example.com' }],
-  });
-  expect(plan.name).toEqual({ givenName: 'Ava Marie', familyName: 'Lee', from: 'Ava', to: 'Ava Marie Lee' });
-  expect(plan.photo).toBe('file:///photos/ava.jpg');
-  expect(plan.phones).toEqual([{ label: 'work', number: '555-0199' }]);
-  expect(plan.emails).toEqual([{ label: 'home', address: 'new@example.com' }]);
+  const plan = planContactPush(person({ name: 'Ava  Marie Lee' }), links, [
+    named('g', 'Ava', 'Smith', { phones: ['+1 555 010 1234'], emails: ['ava@example.com'] }),
+    named('s', 'Ava Marie', 'Lee', { accountType: 'com.osp.app.signin', phones: ['555-0199'] }),
+    copy('blank', { accountType: null }),
+    named('w', 'Ava', 'Smith', { accountType: 'com.whatsapp', readOnly: true }),
+  ]);
+  expect(plan.name).toEqual({ givenName: 'Ava Marie', familyName: 'Lee', from: ['Ava Smith'], to: 'Ava Marie Lee' });
+  const phone = { value: '(555) 010-1234', label: null };
+  const work = { value: '555-0199', label: 'work' };
+  const email = { value: 'Ava@Example.com', label: null };
+  expect(plan.edits).toEqual([
+    { id: 'g', setName: true, setPhoto: false, phones: [work], emails: [] },
+    { id: 's', setName: false, setPhoto: false, phones: [phone], emails: [email] },
+    { id: 'blank', setName: true, setPhoto: false, phones: [phone, work], emails: [email] },
+  ]);
   expect(describeContactPush(plan)).toEqual([
-    'Name: Ava → Ava Marie Lee',
-    'Photo: use the one from here',
+    'Name: Ava Smith → Ava Marie Lee',
     'Add phone 555-0199',
-    'Add email new@example.com',
+    'Add phone (555) 010-1234',
+    'Add email Ava@Example.com',
+    '',
+    'Changes all 3 copies: Google, Samsung account, Phone',
+    'Can’t be edited, left as is: WhatsApp',
   ]);
 });
 
-test('nothing to push when the contact already matches', () => {
+test('a photo set here goes to every copy', () => {
+  const plan = planContactPush(person({ name: 'Bo Li', photo_path: 'file:///bo.jpg', photo_source: 'local' }), [], [
+    named('a', 'Bo', 'Li'),
+    named('b', 'Bo', 'Li'),
+  ]);
+  expect(plan.name).toBeNull();
+  expect(plan.photo).toBe('file:///bo.jpg');
+  expect(plan.edits.map((e) => e.setPhoto)).toEqual([true, true]);
+});
+
+test('nothing to push when every copy already matches', () => {
   // A photo that came from the contact isn't sent back.
-  const person = { name: 'Liam Okafor', photo_path: 'file:///photos/liam.jpg', photo_source: 'phone_contact' as const };
-  const plan = planContactPush(person, [{ kind: 'phone', value: '555-0101', label: null }], {
-    givenName: 'Liam',
-    familyName: 'Okafor',
-    phones: [{ number: '5550101' }],
-    emails: [],
+  const liam = person({ name: 'Liam Okafor', photo_path: 'file:///photos/liam.jpg', photo_source: 'phone_contact' });
+  const links = [{ kind: 'phone' as const, value: '555-0101', label: null }];
+  const same = [
+    named('a', 'Liam', 'Okafor', { phones: ['5550101'] }),
+    // A middle name or title only the phone has is kept.
+    copy('b', { displayName: 'Dr. Liam J Okafor', givenName: 'Liam', middleName: 'J', familyName: 'Okafor', phones: ['555 0101'] }),
+  ];
+  expect(isEmptyPush(planContactPush(liam, links, same))).toBe(true);
+  expect(isEmptyPush(planContactPush(person({}), [], [copy('a')]))).toBe(true);
+  const readOnly = planContactPush(liam, links, [copy('w', { accountType: 'com.whatsapp', readOnly: true })]);
+  expect([isEmptyPush(readOnly), readOnly.editable, readOnly.skipped]).toEqual([true, 0, 'WhatsApp']);
+});
+
+test('the link follows the contact when its ID changes', async () => {
+  const who = person({ name: 'Ava Lee', phone_contact_id: '1' });
+  const plan = planContactPush(who, [], [copy('a')]);
+  mockUpdateCopies.mockResolvedValue('9');
+  await applyContactPush(who, '1', plan);
+  expect(mockUpdateCopies).toHaveBeenCalledWith('1', plan.edits, { givenName: 'Ava', familyName: 'Lee' }, null);
+  expect(mockUpdatePerson).toHaveBeenCalledWith('p', { phone_contact_id: '9' });
+});
+
+test('loose contacts are the ones no person is linked to, with their copies grouped', () => {
+  const list = looseContacts(
+    [
+      named('a', 'Ava', 'Lee'),
+      copy('b', { contactId: '2', phones: ['555-010-1234'], otherTypes: ['vnd.android.cursor.item/photo', 'vnd.com.whatsapp.profile'] }),
+      named('c', 'Bo', 'Li', { contactId: '2', phones: ['+1 555 010 1234'], emails: ['bo@x.co'] }),
+      copy('d', { contactId: '3' }),
+    ],
+    new Set(['1']),
+  );
+  expect(list.map(({ copies, ...rest }) => ({ ...rest, copies: copies.map((x) => x.id) }))).toEqual([
+    { id: '2', name: 'Bo Li', phones: ['555-010-1234'], emails: ['bo@x.co'], other: ['photo'], copies: ['b', 'c'] },
+    { id: '3', name: null, phones: [], emails: [], other: [], copies: ['d'] },
+  ]);
+});
+
+test('likely people are matched by number, email, then name', () => {
+  const people = [
+    { id: 'same', name: 'José Díaz', phones: [], emails: [] },
+    { id: 'similar', name: 'Jose Luis Diaz', phones: [], emails: [] },
+    { id: 'phone', name: 'Pepe', phones: ['(555) 010-1234'], emails: [] },
+    { id: 'none', name: 'Ann', phones: ['911'], emails: ['ann@x.co'] },
+  ];
+  expect(personMatcher(people)({ name: 'Jose Diaz', phones: ['+15550101234', '911'], emails: [] })).toEqual([
+    { personId: 'phone', reason: 'same number' },
+    { personId: 'same', reason: 'same name' },
+    { personId: 'similar', reason: 'similar name' },
+  ]);
+  expect(personMatcher([{ id: 'x', name: null, phones: [], emails: [] }])({ name: null, phones: [], emails: [] })).toEqual([]);
+});
+
+test('loose contacts with a likely match come first and nameless ones last', () => {
+  const loose = (id: string, name: string | null, matched = false) => ({
+    id, name, phones: [], emails: [], other: [], copies: [], matches: matched ? [{ personId: 'p', reason: 'same name' }] : [],
   });
-  expect(isEmptyPush(plan)).toBe(true);
-  expect(isEmptyPush(planContactPush({ name: null, photo_path: null, photo_source: 'none' }, [], { phones: [], emails: [] }))).toBe(true);
+  const sorted = sortLoose([loose('1', null), loose('2', 'Zed'), loose('3', 'al'), loose('4', 'Yan', true)]);
+  expect(sorted.map((x) => x.id)).toEqual(['4', '3', '2', '1']);
+});
+
+test('tying joins to the linked contact, or links when there is none or it is gone', async () => {
+  mockPhone.loose = { fullName: 'Ava Lee' };
+  mockGetCopies.mockResolvedValue([copy('a')]);
+  mockJoinContacts.mockResolvedValue('7');
+  await tieContact(person({ name: 'Ava', phone_contact_id: '1' }), 'loose');
+  expect(mockJoinContacts).toHaveBeenCalledWith(['1', 'loose']);
+  expect(mockUpdatePerson).toHaveBeenLastCalledWith('p', { phone_contact_id: '7' });
+
+  mockGetCopies.mockResolvedValue([]);
+  await tieContact(person({ name: 'Ava', phone_contact_id: 'gone' }), 'loose');
+  await tieContact(person({}), 'loose');
+  expect(mockJoinContacts).toHaveBeenCalledTimes(1);
+  expect(mockUpdatePerson.mock.calls.slice(1)).toEqual([
+    ['p', { phone_contact_id: 'loose' }],
+    ['p', { phone_contact_id: 'loose', name: 'Ava Lee' }],
+  ]);
+});
+
+test('copies are summed up by where they are stored', () => {
+  const types = ['com.google', 'com.google', null, 'vnd.sec.contact.sim2', 'com.odd.app'];
+  expect(accountSummary(types.map((accountType) => ({ accountType })))).toBe('Google ×2, Phone, SIM, com.odd.app');
 });
 
 test('splitName puts the last word in the family name', () => {

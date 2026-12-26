@@ -88,6 +88,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings/subtitle" options={{ title: 'People list subtitle' }} />
         <Stack.Screen name="settings/relationship-labels" options={{ title: 'Relationship labels' }} />
         <Stack.Screen name="settings/import-contacts" options={{ title: 'Import from Contacts' }} />
+        <Stack.Screen name="settings/loose-contacts" options={{ title: 'Loose contacts' }} />
       </Stack>
       <MenuHost />
     </>
