@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Alert, Switch, View } from 'react-native';
 
-import { addInteraction, addLink, deleteLink, updateLink } from '@/db/people';
+import { addInteraction, addLink, deleteInteraction, deleteLink, updateInteraction, updateLink } from '@/db/people';
 import { deleteRule, rerollRule, saveRule } from '@/db/reminders';
 import { getSettings } from '@/db/settings';
 import { getOrCreateTag, setPersonTags, type TagWithCount } from '@/db/tags';
-import { INTERACTION_KINDS, type InteractionKind, type Link, type PersonCircle, type ReminderRule } from '@/db/types';
+import { type Interaction, INTERACTION_KINDS, type InteractionKind, type Link, type PersonCircle, type ReminderRule } from '@/db/types';
 import { formatDate, formatShort, type ISODate, todayISO } from '@/lib/dates';
 import { LINK_KINDS, LINK_LABELS, type LinkKind } from '@/lib/links';
 import { ensureNotificationPermission } from '@/lib/notifications';
@@ -29,32 +29,57 @@ type FormProps = { onClose: () => void };
 
 // Each sheet mounts its form only while open, so every open starts from fresh props.
 
-export function LogContactSheet({ personId, visible, onClose }: SheetProps & { personId: string }) {
+/** Logs a new contact, or edits `entry` when given one. */
+export function LogContactSheet({
+  personId,
+  entry,
+  visible,
+  onClose,
+}: SheetProps & { personId: string; entry: Interaction | null }) {
   return (
-    <Sheet visible={visible} onClose={onClose} title="Log contact">
-      {visible ? <LogContactForm personId={personId} onClose={onClose} /> : null}
+    <Sheet visible={visible} onClose={onClose} title={entry ? 'Edit timeline entry' : 'Log contact'}>
+      {visible ? <LogContactForm personId={personId} entry={entry} onClose={onClose} /> : null}
     </Sheet>
   );
 }
 
-function LogContactForm({ personId, onClose }: FormProps & { personId: string }) {
-  const [date, setDate] = useState<ISODate>(todayISO());
-  const [kind, setKind] = useState<InteractionKind>('text');
-  const [note, setNote] = useState('');
-  const [counts, setCounts] = useState(true);
+function LogContactForm({ personId, entry, onClose }: FormProps & { personId: string; entry: Interaction | null }) {
+  const [date, setDate] = useState<ISODate>(entry?.on_date ?? todayISO());
+  const [kind, setKind] = useState<InteractionKind>(entry?.kind ?? 'text');
+  const [note, setNote] = useState(entry?.note ?? '');
+  const [counts, setCounts] = useState(entry ? !!entry.counts_as_contact : true);
+  // "Joined Church" entries are only a date and their text, and never count as contact.
+  const isCircle = entry?.kind === 'circle';
 
   const save = async () => {
-    await addInteraction(personId, { on_date: date, kind, note, counts_as_contact: counts });
+    const input = { on_date: date, kind, note, counts_as_contact: counts };
+    if (entry) await updateInteraction(entry, input);
+    else await addInteraction(personId, input);
     onClose();
   };
 
+  const remove = (target: Interaction) =>
+    Alert.alert('Delete this entry?', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await deleteInteraction(target);
+          onClose();
+        },
+      },
+    ], { cancelable: true });
+
   return (
     <>
-      <ChipRow>
-        {INTERACTION_KINDS.map((k) => (
-          <Chip key={k} label={KIND_LABELS[k]} active={kind === k} onPress={() => setKind(k)} />
-        ))}
-      </ChipRow>
+      {isCircle ? null : (
+        <ChipRow>
+          {INTERACTION_KINDS.map((k) => (
+            <Chip key={k} label={KIND_LABELS[k]} active={kind === k} onPress={() => setKind(k)} />
+          ))}
+        </ChipRow>
+      )}
       <ChipRow>
         <Chip
           label={date === todayISO() ? 'Today' : formatShort(date)}
@@ -62,14 +87,17 @@ function LogContactForm({ personId, onClose }: FormProps & { personId: string })
           onPress={async () => setDate((await pickDate(date)) ?? date)}
         />
       </ChipRow>
-      <Input value={note} onChangeText={setNote} placeholder="Note (optional)" multiline style={{ minHeight: 70 }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Switch value={counts} onValueChange={setCounts} />
-        <T variant="muted" style={{ flex: 1 }}>
-          Counts as contact (resets the reminder)
-        </T>
-      </View>
-      <Button title="Save" onPress={save} />
+      <Input value={note} onChangeText={setNote} placeholder={isCircle ? 'What changed' : 'Note (optional)'} multiline style={{ minHeight: 70 }} />
+      {isCircle ? null : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Switch value={counts} onValueChange={setCounts} />
+          <T variant="muted" style={{ flex: 1 }}>
+            Counts as contact (resets the reminder)
+          </T>
+        </View>
+      )}
+      <Button title="Save" onPress={save} disabled={isCircle && !note.trim()} />
+      {entry ? <Button title="Delete entry" kind="danger" onPress={() => remove(entry)} /> : null}
     </>
   );
 }

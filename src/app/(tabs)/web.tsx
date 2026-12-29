@@ -2,18 +2,21 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type GestureResponderEvent, PanResponder, View } from 'react-native';
-import Svg, { Circle, G, Line, Text as SvgText, type TextProps } from 'react-native-svg';
+import Svg, { Circle, G, Line, Rect as SvgRect, Text as SvgText, type TextProps } from 'react-native-svg';
 
 import { getGraph, type GraphData } from '@/db/relationships';
-import { pickerCircles } from '@/lib/circles';
+import { homeCircles, pickerCircles } from '@/lib/circles';
 import { displayTitle, initials } from '@/lib/display';
 import {
+  connectedTo,
   fitView,
   gestureTransform,
+  groupBoxes,
   layoutGraph,
   needsRedraw,
   pickSubgraph,
   type Point,
+  type Rect,
   touchesRect,
   type View2D,
   visibleRect,
@@ -25,6 +28,7 @@ import { useData } from '@/ui/useData';
 
 const ME = 'me';
 const R = 22;
+const SPACING = 110;
 const MIN_SCALE = 0.15;
 const MAX_SCALE = 4;
 const TAP_SLOP = 8;
@@ -35,6 +39,8 @@ const OVERDRAW = 0.35;
 
 type Node = { id: string; title: string; short: string; role: string | null; photo: string | null; point: Point };
 type Edge = { id: string; a: string; b: string; aLabel: string; bLabel: string };
+/** People with no path to you, drawn together under a circle they share. */
+type Group = { id: string; name: string; rect: Rect };
 
 function buildGraph(data: GraphData, showAll: boolean, circleId: string | null) {
   const all: Edge[] = data.relationships.map((r) => ({
@@ -54,10 +60,13 @@ function buildGraph(data: GraphData, showAll: boolean, circleId: string | null) 
   );
   const shown = new Set(ids);
   const people = data.people.filter((p) => shown.has(p.id));
+  // Anyone not tied to you, even through others, is grouped by circle. Inside one circle there's nothing to split.
+  const tied = connectedTo(ME, edges);
+  const groupOf = new Map(circle ? [] : [...homeCircles(data.circles)].filter(([id]) => shown.has(id) && !tied.has(id)));
   const points = layoutGraph(
     ids,
     edges.map((e) => [e.a, e.b]),
-    { center: shown.has(ME) ? ME : undefined, spacing: 110, iterations: ids.length > 150 ? 150 : 300 },
+    { center: shown.has(ME) ? ME : undefined, spacing: SPACING, iterations: ids.length > 150 ? 150 : 300, groupOf },
   );
   const nodes: Node[] = [
     ...(shown.has(ME) ? [{ id: ME, title: 'Me', short: 'Me', role: null, photo: null, point: points.get(ME)! }] : []),
@@ -73,7 +82,13 @@ function buildGraph(data: GraphData, showAll: boolean, circleId: string | null) 
       };
     }),
   ];
-  return { nodes, edges };
+  const names = new Map(data.circles.map((x) => [x.id, x.name]));
+  const groups: Group[] = [...groupBoxes(points, groupOf, SPACING)].map(([id, rect]) => ({
+    id,
+    name: names.get(id) ?? '',
+    rect,
+  }));
+  return { nodes, edges, groups };
 }
 
 /** Text with an outline in the background color, so it stays readable over lines. */
@@ -89,6 +104,15 @@ function HaloText({ halo, haloWidth, children, ...props }: TextProps & { halo: s
 }
 
 type Graph = ReturnType<typeof buildGraph>;
+
+/** Points a view has to include to show the whole graph. */
+const extent = (graph: Graph): Point[] => [
+  ...graph.nodes.map((n) => n.point),
+  ...graph.groups.flatMap(({ rect }) => [
+    { x: rect.minX, y: rect.minY },
+    { x: rect.maxX, y: rect.maxY },
+  ]),
+];
 
 /**
  * Draws the graph at `view`, plus `margin` past each edge. Photos are images over the drawing, not
@@ -125,12 +149,41 @@ const GraphCanvas = memo(function GraphCanvas({
     const b = byId.get(e.b);
     return !!a && !!b && touchesRect(rect, a.point, b.point);
   });
+  const groups = graph.groups.filter(({ rect: b }) =>
+    touchesRect(rect, { x: b.minX, y: b.minY }, { x: b.maxX, y: b.maxY }),
+  );
   const photoSize = R * 2 * view.scale;
 
   return (
     <>
       <Svg width={width + margin.x * 2} height={height + margin.y * 2}>
         <G transform={`translate(${view.x + margin.x} ${view.y + margin.y}) scale(${view.scale})`}>
+          {groups.map(({ id, name, rect: box }) => {
+            const maxChars = Math.floor((box.maxX - box.minX) / (9 * fontScale));
+            return (
+              <G key={id}>
+                <SvgRect
+                  x={box.minX}
+                  y={box.minY}
+                  width={box.maxX - box.minX}
+                  height={box.maxY - box.minY}
+                  rx={18}
+                  fill={c.chip}
+                  fillOpacity={0.5}
+                />
+                <SvgText
+                  x={(box.minX + box.maxX) / 2}
+                  y={box.minY + 6 + 14 * fontScale}
+                  fill={c.muted}
+                  fontSize={14 * fontScale}
+                  fontWeight="700"
+                  textAnchor="middle"
+                >
+                  {name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name}
+                </SvgText>
+              </G>
+            );
+          })}
           {edges.map((e) => {
             const a = byId.get(e.a)!;
             const b = byId.get(e.b)!;
@@ -277,14 +330,14 @@ export default function WebScreen() {
   const focusId = focus && byId.has(focus) ? focus : byId.has(ME) ? ME : null;
 
   // Pan/zoom and selection reset whenever the graph, focus or screen size changes.
-  const resetKey = `${graph?.nodes.length}:${graph?.edges.length}:${focusId}:${showAll}:${circle?.id}:${size.w}x${size.h}`;
+  const resetKey = `${graph?.nodes.length}:${graph?.edges.length}:${focusId}:${showAll}:${circle?.id}:${graph?.groups.map((g) => g.id).join()}:${size.w}x${size.h}`;
   const base = useMemo<View2D>(() => {
     if (!graph) return { scale: 1, x: 0, y: 0 };
     if (focusId && focusId !== ME) {
       const p = byId.get(focusId)!.point;
       return { scale: 1.2, x: size.w / 2 - p.x * 1.2, y: size.h / 2 - p.y * 1.2 };
     }
-    return fitView(graph.nodes.map((n) => n.point), size.w, size.h, R + 24);
+    return fitView(extent(graph), size.w, size.h, R + 24);
   }, [graph, byId, focusId, size]);
   const [moved, setMoved] = useState<View2D & { key: string }>({ key: '', ...base });
   const view = moved.key === resetKey ? moved : base;
@@ -307,9 +360,9 @@ export default function WebScreen() {
     return set;
   }, [graph, selected]);
 
-  // Everything a node draws: its circle and the name and role under it.
+  // Everything drawn: groups, and each node's circle with the name and role under it.
   const bounds = useMemo(() => {
-    const pts = graph?.nodes.map((n) => n.point) ?? [];
+    const pts = graph ? extent(graph) : [];
     return {
       minX: Math.min(...pts.map((p) => p.x)) - R * 4,
       maxX: Math.max(...pts.map((p) => p.x)) + R * 4,
@@ -477,7 +530,7 @@ export default function WebScreen() {
           <Chip
             label="Fit"
             onPress={() => {
-              const fit = { key: resetKey, ...fitView(graph.nodes.map((n) => n.point), size.w, size.h, R + 24) };
+              const fit = { key: resetKey, ...fitView(extent(graph), size.w, size.h, R + 24) };
               setMoved(fit);
               setDrawnAt(fit);
             }}

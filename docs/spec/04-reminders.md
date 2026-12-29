@@ -22,7 +22,7 @@ next_due = max(base + offset, anchor_date + 1 day)
   - the rule's interval or variation is edited,
   - the user taps "Re-roll" in the reminder editor.
 - Logging a contact **early** (before it's due) resets the anchor too. If you ran into them on the 10th, the next reminder comes from the 10th.
-- Deleting the most recent interaction recomputes the anchor from what's left and re-picks.
+- Deleting the most recent interaction recomputes the anchor from what's left and re-picks. Editing an interaction does the same, but only when it changes the most recent contact date, so fixing a note keeps the date and any snooze.
 
 ### Optional: avoid patterns
 

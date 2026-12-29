@@ -86,16 +86,69 @@ function forceLayout(n: number, pairs: [number, number][], pinned: number | unde
   return { xs, ys };
 }
 
+/** Everyone linked to `start`, directly or through others, `start` included. */
+export function connectedTo(start: string, edges: { a: string; b: string }[]): Set<string> {
+  const next = new Map<string, string[]>();
+  for (const { a, b } of edges) {
+    next.set(a, [...(next.get(a) ?? []), b]);
+    next.set(b, [...(next.get(b) ?? []), a]);
+  }
+  const seen = new Set([start]);
+  // A Set visits items added while it is being iterated.
+  for (const id of seen) for (const other of next.get(id) ?? []) seen.add(other);
+  return seen;
+}
+
+/** Nodes placed relative to the block's top left corner. */
+type Block = { members: number[]; xs: ArrayLike<number>; ys: ArrayLike<number>; w: number; h: number };
+
+/** Packs blocks into one, in rows, in the order given. */
+function packBlocks(blocks: Block[], gap: number): Block {
+  const area = blocks.reduce((sum, b) => sum + (b.w + gap) * (b.h + gap), 0);
+  const rowWidth = Math.max(blocks[0]?.w ?? 0, Math.sqrt(area) * 1.2);
+  const out = { members: [] as number[], xs: [] as number[], ys: [] as number[], w: 0, h: 0 };
+  let x = 0;
+  let y = 0;
+  let rowHeight = 0;
+  for (const b of blocks) {
+    if (x > 0 && x + b.w > rowWidth) {
+      x = 0;
+      y += rowHeight + gap;
+      rowHeight = 0;
+    }
+    b.members.forEach((m, i) => {
+      out.members.push(m);
+      out.xs.push(x + b.xs[i]);
+      out.ys.push(y + b.ys[i]);
+    });
+    out.w = Math.max(out.w, x + b.w);
+    out.h = Math.max(out.h, y + b.h);
+    x += b.w + gap;
+    rowHeight = Math.max(rowHeight, b.h);
+  }
+  return out;
+}
+
+// Room around a named group's nodes for their names and the group's title.
+const BOX_PAD = { x: 60, top: 64, bottom: 60 };
+const BOX_GAP = 24;
+
 /**
  * Lays out each connected group with a force-directed layout (linked nodes pull together, all nodes
  * push apart), then packs the groups in rows, biggest first, so separate groups and unlinked people
  * stay close instead of drifting apart. `center`'s group comes first and `center` sits at (0, 0).
+ * People in `groupOf` are kept together by its value instead, even when linked to someone elsewhere.
  * Deterministic, so the web looks the same each time it opens.
  */
 export function layoutGraph(
   ids: string[],
   edges: [string, string][],
-  { center, spacing = 120, iterations = 300 }: { center?: string; spacing?: number; iterations?: number } = {},
+  {
+    center,
+    spacing = 120,
+    iterations = 300,
+    groupOf = new Map(),
+  }: { center?: string; spacing?: number; iterations?: number; groupOf?: Map<string, string> } = {},
 ): Map<string, Point> {
   const index = new Map(ids.map((id, i) => [id, i]));
   const parent = ids.map((_, i) => i);
@@ -106,6 +159,8 @@ export function layoutGraph(
     const i = index.get(a);
     const j = index.get(b);
     if (i === undefined || j === undefined || i === j) continue;
+    // A link between two groups is drawn but doesn't pull them together.
+    if (groupOf.get(a) !== groupOf.get(b)) continue;
     const key = i < j ? `${i}:${j}` : `${j}:${i}`;
     if (links.has(key)) continue;
     links.add(key);
@@ -113,42 +168,64 @@ export function layoutGraph(
     parent[root(i)] = root(j);
   }
 
-  const groups = new Map<number, number[]>();
-  ids.forEach((_, i) => groups.set(root(i), [...(groups.get(root(i)) ?? []), i]));
+  const connected = new Map<number, number[]>();
+  ids.forEach((_, i) => connected.set(root(i), [...(connected.get(root(i)) ?? []), i]));
   const centerIndex = center !== undefined ? index.get(center) : undefined;
-  const ordered = [...groups.values()].sort((a, b) => {
+  const ordered = [...connected.values()].sort((a, b) => {
     const ac = centerIndex !== undefined && a.includes(centerIndex);
     const bc = centerIndex !== undefined && b.includes(centerIndex);
     return ac !== bc ? (ac ? -1 : 1) : b.length - a.length || a[0] - b[0];
   });
 
-  const placed = ordered.map((members) => {
+  const place = (members: number[]): Block => {
     const local = new Map(members.map((m, i) => [m, i]));
     const localPairs = pairs.filter(([i]) => local.has(i)).map(([i, j]) => [local.get(i)!, local.get(j)!] as [number, number]);
     const pinned = centerIndex !== undefined ? local.get(centerIndex) : undefined;
     const { xs, ys } = forceLayout(members.length, localPairs, pinned, spacing, iterations);
     const minX = Math.min(...xs);
     const minY = Math.min(...ys);
-    return { members, xs, ys, minX, minY, w: Math.max(...xs) - minX, h: Math.max(...ys) - minY };
-  });
+    return {
+      members,
+      xs: xs.map((v) => v - minX),
+      ys: ys.map((v) => v - minY),
+      w: Math.max(...xs) - minX,
+      h: Math.max(...ys) - minY,
+    };
+  };
 
-  const gap = spacing;
-  const area = placed.reduce((sum, g) => sum + (g.w + gap) * (g.h + gap), 0);
-  const rowWidth = Math.max(placed[0]?.w ?? 0, Math.sqrt(area) * 1.2);
-  const out = new Array<Point>(ids.length);
-  let x = 0;
-  let y = 0;
-  let rowHeight = 0;
-  for (const g of placed) {
-    if (x > 0 && x + g.w > rowWidth) {
-      x = 0;
-      y += rowHeight + gap;
-      rowHeight = 0;
-    }
-    g.members.forEach((m, i) => (out[m] = { x: x + g.xs[i] - g.minX, y: y + g.ys[i] - g.minY }));
-    x += g.w + gap;
-    rowHeight = Math.max(rowHeight, g.h);
+  const loose: Block[] = [];
+  const named = new Map<string, Block[]>();
+  for (const members of ordered) {
+    const group = groupOf.get(ids[members[0]]);
+    if (group === undefined) loose.push(place(members));
+    else named.set(group, [...(named.get(group) ?? []), place(members)]);
   }
+
+  let all: Block;
+  if (named.size === 0) all = packBlocks(loose, spacing);
+  else {
+    const first = centerIndex !== undefined && !groupOf.has(center!) ? loose.splice(0, 1) : [];
+    const boxes = [...named.values()]
+      .map((blocks) => {
+        const b = packBlocks(blocks, spacing);
+        // Narrow groups get extra width so their title fits; see groupBoxes.
+        const w = Math.max(b.w, spacing);
+        return { ...b, xs: Array.from(b.xs, (v) => v + (w - b.w) / 2), w };
+      })
+      .sort((a, b) => b.members.length - a.members.length || a.members[0] - b.members[0]);
+    const rest = loose.length ? [packBlocks(loose, spacing)] : [];
+    // Pad every block like a box, so a box never covers its neighbors.
+    const padded = [...first, ...boxes, ...rest].map((b) => ({
+      ...b,
+      xs: Array.from(b.xs, (v) => v + BOX_PAD.x),
+      ys: Array.from(b.ys, (v) => v + BOX_PAD.top),
+      w: b.w + BOX_PAD.x * 2,
+      h: b.h + BOX_PAD.top + BOX_PAD.bottom,
+    }));
+    all = packBlocks(padded, BOX_GAP);
+  }
+  const out = new Array<Point>(ids.length);
+  all.members.forEach((m, i) => (out[m] = { x: all.xs[i], y: all.ys[i] }));
 
   // Put `center` at the origin, or the middle of everything when there is no center.
   let shift: Point;
@@ -162,6 +239,32 @@ export function layoutGraph(
     };
   }
   return new Map(ids.map((id, i) => [id, { x: out[i].x - shift.x, y: out[i].y - shift.y }]));
+}
+
+/** The area each of `groupOf`'s groups takes up in a layout made with the same `spacing`, title included. */
+export function groupBoxes(points: Map<string, Point>, groupOf: Map<string, string>, spacing: number): Map<string, Rect> {
+  const members = new Map<string, Point[]>();
+  for (const [id, group] of groupOf) {
+    const p = points.get(id);
+    if (p) members.set(group, [...(members.get(group) ?? []), p]);
+  }
+  return new Map(
+    [...members].map(([group, pts]) => {
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      const middle = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const half = Math.max(Math.max(...xs) - Math.min(...xs), spacing) / 2 + BOX_PAD.x;
+      return [
+        group,
+        {
+          minX: middle - half,
+          maxX: middle + half,
+          minY: Math.min(...ys) - BOX_PAD.top,
+          maxY: Math.max(...ys) + BOX_PAD.bottom,
+        },
+      ];
+    }),
+  );
 }
 
 /** Scale and offset that fit `points` (each drawn with `radius`) into a `width`×`height` view. */

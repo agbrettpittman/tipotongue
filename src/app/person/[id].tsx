@@ -4,7 +4,7 @@ import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { listFieldDefs } from '@/db/fields';
-import { deleteInteraction, getPersonDetail, updatePerson } from '@/db/people';
+import { getPersonDetail, updatePerson } from '@/db/people';
 import { snoozeRule } from '@/db/reminders';
 import { listRelations, type Relation } from '@/db/relationships';
 import { listTags } from '@/db/tags';
@@ -102,6 +102,7 @@ export default function PersonScreen() {
   const today = todayISO();
   const [sheet, setSheet] = useState<SheetName>(null);
   const [editingLink, setEditingLink] = useState<Link | null>(null);
+  const [editingEntry, setEditingEntry] = useState<Interaction | null>(null);
   const [editingRelation, setEditingRelation] = useState<Relation | null>(null);
   const [pendingFields, setPendingFields] = useState<string[]>([]);
   const [focusField, setFocusField] = useState<string | null>(null);
@@ -278,12 +279,6 @@ export default function PersonScreen() {
     }
   };
 
-  const interactionMenu = (i: Interaction) =>
-    Alert.alert(formatDate(i.on_date), i.note ?? undefined, [
-      { text: 'Delete', style: 'destructive', onPress: () => deleteInteraction(i) },
-      { text: 'Cancel', style: 'cancel' },
-    ], { cancelable: true });
-
   const remove = () =>
     confirmDeletePeople(
       [person],
@@ -385,7 +380,7 @@ export default function PersonScreen() {
           key={i.id}
           title={`${formatShort(i.on_date)} · ${i.kind === 'circle' ? i.note : kindLabel(i)}`}
           subtitle={i.kind === 'circle' ? null : [i.note, i.counts_as_contact ? null : 'not counted'].filter(Boolean).join(' · ') || null}
-          onLongPress={() => interactionMenu(i)}
+          onPress={() => setEditingEntry(i)}
         />
       ))}
     </Card>
@@ -673,7 +668,15 @@ export default function PersonScreen() {
         </T>
       </ScrollView>
 
-      <LogContactSheet personId={person.id} visible={sheet === 'log'} onClose={() => setSheet(null)} />
+      <LogContactSheet
+        personId={person.id}
+        entry={editingEntry}
+        visible={sheet === 'log' || !!editingEntry}
+        onClose={() => {
+          setSheet(null);
+          setEditingEntry(null);
+        }}
+      />
       <ReminderSheet personId={person.id} rule={rule} visible={sheet === 'reminder'} onClose={() => setSheet(null)} />
       <AddRelationshipSheet
         personId={person.id}

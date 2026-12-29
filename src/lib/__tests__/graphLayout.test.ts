@@ -1,4 +1,4 @@
-import { fitView, gestureTransform, layoutGraph, needsRedraw, pickSubgraph, touchesRect, visibleRect } from '../graphLayout';
+import { connectedTo, fitView, gestureTransform, groupBoxes, layoutGraph, needsRedraw, pickSubgraph, touchesRect, visibleRect } from '../graphLayout';
 
 const dist = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y);
 
@@ -105,4 +105,29 @@ test('needsRedraw after a zoom or when a pan brings undrawn parts of the graph n
   expect(check({ scale: 1.1, x: 0, y: 0 })).toBe(true);
   // Everything in the graph is already drawn, so even a long pan keeps the drawing.
   expect(check({ scale: 1, x: 300, y: 500 }, { minX: 50, minY: 50, maxX: 350, maxY: 700 })).toBe(false);
+});
+
+test('connectedTo follows links through other people', () => {
+  const edges = [{ a: 'me', b: 'liam' }, { a: 'ava', b: 'liam' }, { a: 'cole', b: 'zed' }];
+  expect([...connectedTo('me', edges)].sort()).toEqual(['ava', 'liam', 'me']);
+});
+
+test('groups sit in separate boxes that hold only their own people', () => {
+  const gym = Array.from({ length: 12 }, (_, i) => `g${i}`);
+  const work = ['w0', 'w1'];
+  const groupOf = new Map([...gym.map((id) => [id, 'gym'] as const), ...work.map((id) => [id, 'work'] as const), ['solo', 'club'] as const]);
+  const ids = ['me', 'liam', 'stray', ...gym, ...work, 'solo'];
+  // g0 and w0 know each other but stay in their own groups.
+  const points = layoutGraph(ids, [['me', 'liam'], ['g0', 'g1'], ['g0', 'w0']], { center: 'me', spacing: 110, groupOf });
+  const boxes = groupBoxes(points, groupOf, 110);
+
+  expect(points.get('me')).toEqual({ x: 0, y: 0 });
+  expect([...boxes.keys()].sort()).toEqual(['club', 'gym', 'work']);
+  for (const [group, box] of boxes) {
+    const inside = ids.filter((id) => touchesRect(box, points.get(id)!, points.get(id)!));
+    expect(inside).toEqual(ids.filter((id) => groupOf.get(id) === group));
+    for (const [other, b] of boxes) {
+      if (other !== group) expect(touchesRect(box, { x: b.minX, y: b.minY }, { x: b.maxX, y: b.maxY })).toBe(false);
+    }
+  }
 });
