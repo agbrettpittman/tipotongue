@@ -6,6 +6,18 @@ export function pickerCircles<T extends Circle>(all: T[], selected: string[]): {
   return { shown, hidden: all.length - shown.length };
 }
 
+/**
+ * The one circle each person is grouped under: their first active circle, or their first inactive
+ * one when none are active. "First" is the order of `circles`.
+ */
+export function homeCircles(circles: { id: string; active: number; members: Iterable<string> }[]): Map<string, string> {
+  const home = new Map<string, string>();
+  for (const c of [...circles.filter((x) => x.active), ...circles.filter((x) => !x.active)]) {
+    for (const person of c.members) if (!home.has(person)) home.set(person, c.id);
+  }
+  return home;
+}
+
 export const hasUnsuggested = (all: Circle[]) => all.some((t) => !t.suggested);
 
 /** Circles whose name contains the query, ignoring case and extra spaces. */

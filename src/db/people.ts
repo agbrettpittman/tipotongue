@@ -4,7 +4,7 @@ import type { LinkKind } from '@/lib/links';
 import { uuidv7 } from '@/lib/uuid';
 
 import { db, nowIso } from './client';
-import { syncRuleToContacts } from './reminders';
+import { lastContactDate, syncRuleToContacts } from './reminders';
 import type {
   FieldValueRow,
   Interaction,
@@ -287,6 +287,21 @@ export async function addInteraction(personId: string, input: InteractionInput):
     input.counts_as_contact === false ? 0 : 1,
   );
   await syncRuleToContacts(personId);
+  emitDataChanged();
+}
+
+/** Saves an edited entry. The reminder only moves when the edit changes the latest contact date. */
+export async function updateInteraction(interaction: Interaction, input: InteractionInput): Promise<void> {
+  const before = await lastContactDate(interaction.person_id);
+  await db().runAsync(
+    'UPDATE interaction SET on_date = ?, kind = ?, note = ?, counts_as_contact = ? WHERE id = ?',
+    input.on_date,
+    input.kind,
+    input.note?.trim() || null,
+    input.counts_as_contact === false ? 0 : 1,
+    interaction.id,
+  );
+  if ((await lastContactDate(interaction.person_id)) !== before) await syncRuleToContacts(interaction.person_id);
   emitDataChanged();
 }
 
