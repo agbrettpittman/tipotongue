@@ -33,12 +33,12 @@ function BlurInput({
   autoFocus?: boolean;
   placeholder?: string;
 }) {
-  const { text, change, flush } = useAutosave(initial, onSave);
+  const { text, change, blur } = useAutosave(initial, onSave);
   return (
     <Input
       value={text}
       onChangeText={change}
-      onBlur={flush}
+      onBlur={blur}
       multiline={multiline}
       keyboardType={numeric ? 'decimal-pad' : 'default'}
       autoFocus={autoFocus}

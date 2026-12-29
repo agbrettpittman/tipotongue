@@ -57,12 +57,12 @@ function InlineText({
   big?: boolean;
   multiline?: boolean;
 }) {
-  const { text, change, flush } = useAutosave(value ?? '', onSave);
+  const { text, change, blur } = useAutosave(value ?? '', onSave);
   return (
     <Input
       value={text}
       onChangeText={change}
-      onBlur={flush}
+      onBlur={blur}
       placeholder={placeholder}
       multiline={multiline}
       style={[
