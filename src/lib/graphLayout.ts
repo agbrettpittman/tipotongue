@@ -1,3 +1,5 @@
+import { arrangePieces } from './arrangePieces';
+
 export type Point = { x: number; y: number };
 
 /**
@@ -137,7 +139,9 @@ const BOX_GAP = 24;
  * Lays out each connected group with a force-directed layout (linked nodes pull together, all nodes
  * push apart), then packs the groups in rows, biggest first, so separate groups and unlinked people
  * stay close instead of drifting apart. `center`'s group comes first and `center` sits at (0, 0).
- * People in `groupOf` are kept together by its value instead, even when linked to someone elsewhere.
+ * People in `groupOf` are kept together by its value instead, even when linked to someone elsewhere;
+ * then the groups are arranged around `center`'s to keep the links between them short, with unlinked
+ * people below.
  * Deterministic, so the web looks the same each time it opens.
  */
 export function layoutGraph(
@@ -155,15 +159,19 @@ export function layoutGraph(
   const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
   const links = new Set<string>();
   const pairs: [number, number][] = [];
+  const between: [number, number][] = [];
   for (const [a, b] of edges) {
     const i = index.get(a);
     const j = index.get(b);
     if (i === undefined || j === undefined || i === j) continue;
-    // A link between two groups is drawn but doesn't pull them together.
-    if (groupOf.get(a) !== groupOf.get(b)) continue;
     const key = i < j ? `${i}:${j}` : `${j}:${i}`;
     if (links.has(key)) continue;
     links.add(key);
+    // A link between two groups doesn't merge them, only brings them near each other.
+    if (groupOf.get(a) !== groupOf.get(b)) {
+      between.push([i, j]);
+      continue;
+    }
     pairs.push([i, j]);
     parent[root(i)] = root(j);
   }
@@ -201,9 +209,11 @@ export function layoutGraph(
     else named.set(group, [...(named.get(group) ?? []), place(members)]);
   }
 
-  let all: Block;
-  if (named.size === 0) all = packBlocks(loose, spacing);
-  else {
+  const out = new Array<Point>(ids.length);
+  if (named.size === 0) {
+    const all = packBlocks(loose, spacing);
+    all.members.forEach((m, i) => (out[m] = { x: all.xs[i], y: all.ys[i] }));
+  } else {
     const first = centerIndex !== undefined && !groupOf.has(center!) ? loose.splice(0, 1) : [];
     const boxes = [...named.values()]
       .map((blocks) => {
@@ -213,19 +223,26 @@ export function layoutGraph(
         return { ...b, xs: Array.from(b.xs, (v) => v + (w - b.w) / 2), w };
       })
       .sort((a, b) => b.members.length - a.members.length || a.members[0] - b.members[0]);
-    const rest = loose.length ? [packBlocks(loose, spacing)] : [];
+    const reaching = new Set(between.flat());
+    const linked = loose.filter((b) => b.members.some((m) => reaching.has(m)));
+    const alone = loose.filter((b) => !linked.includes(b));
     // Pad every block like a box, so a box never covers its neighbors.
-    const padded = [...first, ...boxes, ...rest].map((b) => ({
-      ...b,
-      xs: Array.from(b.xs, (v) => v + BOX_PAD.x),
-      ys: Array.from(b.ys, (v) => v + BOX_PAD.top),
+    const pieces = [...first, ...boxes, ...linked].map((b) => ({
+      nodes: new Map(b.members.map((m, i) => [m, { x: b.xs[i] + BOX_PAD.x, y: b.ys[i] + BOX_PAD.top }])),
       w: b.w + BOX_PAD.x * 2,
       h: b.h + BOX_PAD.top + BOX_PAD.bottom,
+      pad: BOX_PAD,
     }));
-    all = packBlocks(padded, BOX_GAP);
+    arrangePieces(pieces, between, BOX_GAP, first.length > 0).forEach((p, m) => (out[m] = p));
+    if (alone.length) {
+      const rest = packBlocks(alone, spacing);
+      const placed = out.filter(Boolean);
+      const xs = placed.map((p) => p.x);
+      const left = (Math.min(...xs) + Math.max(...xs) - rest.w) / 2;
+      const top = Math.max(...placed.map((p) => p.y)) + BOX_PAD.bottom + BOX_GAP + BOX_PAD.top;
+      rest.members.forEach((m, i) => (out[m] = { x: left + rest.xs[i], y: top + rest.ys[i] }));
+    }
   }
-  const out = new Array<Point>(ids.length);
-  all.members.forEach((m, i) => (out[m] = { x: all.xs[i], y: all.ys[i] }));
 
   // Put `center` at the origin, or the middle of everything when there is no center.
   let shift: Point;

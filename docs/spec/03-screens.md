@@ -76,9 +76,9 @@ Phase 1.5 splits this page into tabs: **Details** (items 1–10) · **Threads** 
 How everyone connects to each other and to you.
 
 - You ("Me") and everyone with at least one relationship; **Everyone** also shows people with none. Archived people are left out.
-- Anyone not tied to you, even through other people, is grouped in a titled box by circle: their first active circle, or their first inactive one when none are active (A–Z, as on their page). Links between groups are still drawn. Those with no circle are packed together without a box. A single-circle view isn't split up.
+- Anyone not tied to you, even through other people, is grouped in a titled box by circle: their first active circle, or their first inactive one when none are active (A–Z, as on their page). Links between groups are still drawn. Those with no circle have no box: they sit near a box they're linked to, or are packed together when linked to none. A single-circle view isn't split up.
 - Circle chips across the top narrow it to one circle: its members and the relationships among them, plus you if any of them is linked to you. Members with no links inside the circle still show. Each member's role in the circle shows under their name and on their card. Settings → Circles → a circle → **See how they’re connected** opens the same view.
-- Laid out once on open and stays still: each connected group is laid out force-directed (linked people pull together, everyone else pushes apart), then the groups and unlinked people are packed in rows so nobody drifts off screen.
+- Laid out once on open and stays still: each connected group is laid out force-directed (linked people pull together, everyone else pushes apart), then the groups are arranged around yours by trying many spots for each and keeping the ones where lines between groups are short and cross few other groups, without spreading out too far. Some long lines can remain in a busy web. Lines also avoid running over other people. Unlinked people are packed in rows below everyone else.
 - Drag to pan, pinch to zoom, **Fit** to see everything.
 - Tap a person to highlight their connections, with each line labeled from their side. Labels only show when zoomed in far enough to read them; zoomed out, the card says "zoom in to see how". Tap again, or **Open**, to go to their page. Tap empty space to clear.
 
